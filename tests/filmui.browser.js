@@ -2,6 +2,8 @@
 (async () => {
   const t = window.twin, F = () => t.useFilm.getState(), S = () => t.store.getState(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {}, $ = (q) => document.querySelector(q), canvas = $('canvas:not(.titles)'), V = t.engine.camera.position.constructor;
   const btn = (x) => [...document.querySelectorAll('.film-ui button, .toolbar button')].find((b) => (b.textContent + ' ' + (b.getAttribute('aria-label') ?? '')).includes(x)), click = async (x, ms = 300) => { const b = btn(x); if (!b) throw new Error('no button: ' + x); if (b.disabled) throw new Error('disabled: ' + x); b.click(); await wait(ms) }, until = async (f, ms = 20000) => { const e = performance.now() + ms; while (performance.now() < e) { if (f()) return true; await wait(150) } return false };
+  // the 3D view is drawn small: this suite checks the interface, and software rendering would crawl at full size
+  t.engine.renderer.setPixelRatio(0.25);
   localStorage.removeItem('bengaluru-film'); S().set({ time: 'morning', weather: 'cloudy' }); await click('Drone Tour', 800); F().reset(); await wait(300); out['mode and film'] = t.rig.mode === 'drone' && F().film.shots.length === 12; out['shot light applied'] = S().time === 'golden';
   await click('Play'); out.plays = await until(() => F().playing && F().t > 0.3); await click('Pause'); const t0 = F().t; await wait(500); out.pauses = !F().playing && F().t === t0; await click('Stop'); out.stops = F().t === 0; await click('Restart'); out.restarts = await until(() => F().playing && F().t > 0.05); await click('Pause');
   dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); await wait(100); out['space plays'] = F().playing; t.film.pause();

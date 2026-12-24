@@ -37,7 +37,7 @@ export class DroneCamera implements Controller {
     if (f.playing) { t += dt * f.rate; const a = f.soloShot ? shotStart(film, f.shot) : 0, e = f.soloShot ? a + film.shots[f.shot].duration : filmLength(film); if (t >= e) { t = f.soloShot ? a : e - 0.001; f.set({ t, playing: f.soloShot }) } else f.set({ t }) }
     const was = this.cur, i = this.apply(film, t, f.playing); if (f.playing && was !== this.cur) { if (engine.camera) { rig.pose.pos.copy(this.pose.pos); rig.pose.quat.copy(this.pose.quat); rig.apply() } this.settle(1.5) }
     if (f.playing && !f.soloShot && i !== f.shot) f.set({ shot: i, point: -1 });
-    if (f.view !== this.view) { this.view = f.view; if (f.view === 'edit') { this.free.enter(rig.pose); const s = film.shots[f.shot], c = compiled(s), box = new THREE.Box3().setFromPoints(c.pts), m = box.getCenter(new THREE.Vector3()), r = Math.max(60, box.getSize(new THREE.Vector3()).length() * 0.5); this.free.orbitAround(m.x, m.z, r * 2.1, r * 1.5) } rig.bridge(1.6) }
+    if (f.view !== this.view) { this.view = f.view; if (f.view === 'edit') { this.free.enter(rig.pose); const s = film.shots[f.shot], c = compiled(s), box = new THREE.Box3().setFromPoints(c.pts), m = box.getCenter(new THREE.Vector3()), r = Math.max(60, box.getSize(new THREE.Vector3()).length() * 0.5); this.free.orbitAround(m.x, m.z, r * 2.1, r * 1.5); this.free.orbit!.w = 0 /* hold still: waypoints are dragged in this view */ } rig.bridge(1.6) }
     if (f.view === 'edit') { this.free.update(dt); copyPose(this.pose, this.free.pose); lens.dof = lens.shutter = 0 }
   }
 }
