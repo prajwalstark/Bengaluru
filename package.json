@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node tests/run.mjs",
-    "test:geo": "node tests/geo.mjs",
+    "test:geo": "node --experimental-strip-types --no-warnings tests/geo.mjs",
     "render": "node scripts/render-video.mjs",
     "data:fetch": "python3 scripts/data/fetch_sources.py",
     "data:build": "python3 scripts/data/build_world.py"

@@ -1,12 +1,18 @@
 // Dev-server endpoint that pipes raw frames from the page into FFmpeg. Only reachable from this computer.
 import { spawn, spawnSync } from 'node:child_process';
-import { createReadStream, mkdirSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 
 const OUT = resolve(process.env.EXPORT_DIR ?? 'output'), jobs = new Map();
 export const codecArgs = (w, crf = 17, preset = 'medium') => ['-c:v', 'libx264', '-profile:v', 'high', '-preset', preset, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-g', '60', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart'];
 const body = (req) => new Promise((ok, no) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); req.on('error', no) });
 let has; const ffmpeg = () => (has ??= spawnSync('ffmpeg', ['-version']).status === 0);
+
+/** puts a sound track beside finished video without touching the pictures */
+export async function addSound(video, wav) {
+  const tmp = video.replace(/\.mp4$/, '.sound.mp4'), p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', video, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', tmp]); let err = ''; p.stderr.on('data', (d) => (err += d));
+  const code = await new Promise((r) => p.on('close', r)); if (code === 0) renameSync(tmp, video); else rmSync(tmp, { force: true }); return { code, err };
+}
 
 export function exportPlugin() {
   const handler = async (req, res) => {
@@ -25,8 +31,9 @@ export function exportPlugin() {
       }
       const j = jobs.get(u.searchParams.get('id')); if (!j) return send(404, { error: 'unknown export job' });
       if (u.pathname === '/frame') { const b = await body(req); if (b.length !== j.size) return send(400, { error: `frame is ${b.length} bytes, expected ${j.size}` }); if (j.p.exitCode !== null) return send(500, { error: j.err || 'FFmpeg stopped' }); if (!j.p.stdin.write(b)) await Promise.race([new Promise((r) => j.p.stdin.once('drain', r)), j.done]); return send(200, {}) }
-      if (u.pathname === '/end') { j.p.stdin.end(); const c = await j.done; jobs.delete(u.searchParams.get('id')); return c === 0 ? send(200, { url: `/__export/file/${encodeURIComponent(j.file)}`, file: j.file }) : send(500, { error: j.err || `FFmpeg exited with ${c}` }) }
-      if (u.pathname === '/abort') { j.p.kill(); await j.done; jobs.delete(u.searchParams.get('id')); rmSync(j.path, { force: true }); return send(200, {}) }
+      if (u.pathname === '/audio') { j.wav = j.path + '.wav'; writeFileSync(j.wav, await body(req)); return send(200, {}) }
+      if (u.pathname === '/end') { j.p.stdin.end(); let c = await j.done; jobs.delete(u.searchParams.get('id')); if (c === 0 && j.wav) { const r = await addSound(j.path, j.wav); c = r.code; j.err += r.err } if (j.wav) rmSync(j.wav, { force: true }); return c === 0 ? send(200, { url: `/__export/file/${encodeURIComponent(j.file)}`, file: j.file }) : send(500, { error: j.err || `FFmpeg exited with ${c}` }) }
+      if (u.pathname === '/abort') { j.p.stdin.destroy(); j.p.kill('SIGKILL'); await j.done; jobs.delete(u.searchParams.get('id')); rmSync(j.path, { force: true }); if (j.wav) rmSync(j.wav, { force: true }); return send(200, {}) }
       send(404, { error: 'not found' });
     } catch (e) { send(500, { error: e.message }) }
   };

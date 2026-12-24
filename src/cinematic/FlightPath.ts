@@ -16,7 +16,7 @@ export interface Shot {
   /** simulation clock at the first frame, used to meet a particular train */
   cue?: number;
 }
-export interface Film { version: 1; name: string; titles: boolean; shots: Shot[] }
+export interface Film { version: 1; name: string; titles: boolean; music: boolean; shots: Shot[] }
 export const EASES: [string, string][] = [['none', 'Constant speed'], ['sine.inOut', 'Gentle start and stop'], ['power2.inOut', 'Strong start and stop'], ['sine.out', 'Settle at the end'], ['sine.in', 'Build from rest'], ['power1.inOut', 'Light start and stop']];
 export const wp = (x: number, z: number, alt: number, o: Partial<Waypoint> = {}): Waypoint => ({ x, z, alt, speed: 1, fov: 42, heading: 0, pitch: -10, ...o });
 
@@ -74,7 +74,7 @@ export function shotAt(f: Film, t: number) { let a = 0; for (let i = 0; i < f.sh
 export function parseFilm(text: string): Film {
   const j = JSON.parse(text) as Film, bad = (m: string): never => { throw new Error(m) }, num = (v: unknown, n: string) => (typeof v === 'number' && Number.isFinite(v) ? v : bad(`${n} is not a number`));
   if (j?.version !== 1 || !Array.isArray(j.shots) || !j.shots.length) bad('this is not a flight path file from this app');
-  return { version: 1, name: String(j.name || 'Untitled film').slice(0, 80), titles: j.titles !== false, shots: j.shots.map((s, i) => {
+  return { version: 1, name: String(j.name || 'Untitled film').slice(0, 80), titles: j.titles !== false, music: j.music !== false, shots: j.shots.map((s, i) => {
     const n = `shot ${i + 1}`; if (!Array.isArray(s.waypoints) || !s.waypoints.length) bad(`${n} has no waypoints`);
     const W = s.waypoints.map((w, k) => ({ x: num(w.x, `${n} waypoint ${k + 1} x`), z: num(w.z, `${n} waypoint ${k + 1} z`), alt: num(w.alt, `${n} waypoint ${k + 1} altitude`), speed: w.speed > 0 ? w.speed : 1, fov: w.fov >= 10 && w.fov <= 110 ? w.fov : 42, heading: +w.heading || 0, pitch: +w.pitch || 0 }));
     const one = <T extends string>(v: T, list: readonly T[], d: T) => (list.includes(v) ? v : d);

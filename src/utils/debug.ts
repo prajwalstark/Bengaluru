@@ -1,3 +1,5 @@
+import { cityAudio, scenesOf } from '../audio/CityAudio';
+import { composeScore, wav } from '../audio/Score';
 import { exportFilm, FilmStage } from '../cinematic/VideoExporter';
 import { useFilm } from '../cinematic/filmStore';
 import { drone, film } from '../cinematic/DroneCamera';
@@ -26,5 +28,5 @@ import { flight } from '../controllers/FlightController';
 
 /** Handle for the automated tests and the film renderer. */
 export function installDebug() {
-  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, physics, planRoute, input, search, nearby, pick, describe, exportFilm, FilmStage, useFilm, drone, film, compiled, defaultFilm, film_: { stepSystems, renderFrame } };
+  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, physics, planRoute, input, search, nearby, pick, describe, cityAudio, scoreWav: (f: Parameters<typeof scenesOf>[0], a: number, b: number) => { const [l, r] = composeScore(f.shots.reduce((q, s) => q + s.duration, 0), scenesOf(f)); return wav([l.subarray(a * 48000, b * 48000), r.subarray(a * 48000, b * 48000)]) }, exportFilm, FilmStage, useFilm, drone, film, compiled, defaultFilm, film_: { stepSystems, renderFrame } };
 }

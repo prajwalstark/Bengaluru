@@ -12,13 +12,18 @@ interface S {
   addShot(kind: MoveKind, s: Shot): void; removeShot(i: number): void; moveShot(i: number, by: number): void; copyShot(i: number): void; load(text: string): void; reset(): void;
 }
 const KEY = 'bengaluru-film', clampT = (f: Film, t: number) => Math.min(Math.max(0, t), filmLength(f));
+let lastEdit = 0, saver = 0;
 export const useFilm = create<S>((set, get) => {
-  const change = (f: Film) => { const s = get(); set({ film: f, past: s.film ? [...s.past.slice(-49), s.film] : s.past, t: clampT(f, s.t), shot: Math.min(s.shot, f.shots.length - 1) }); try { localStorage.setItem(KEY, JSON.stringify(f)) } catch { /* private window: the film still works for this visit */ } };
+  // a drag or a slider sweep counts as one step to undo
+  const change = (f: Film) => {
+    const s = get(), now = performance.now(), same = now - lastEdit < 700; lastEdit = now; set({ film: f, past: s.film && !same ? [...s.past.slice(-49), s.film] : s.past, t: clampT(f, s.t), shot: Math.min(s.shot, f.shots.length - 1) });
+    clearTimeout(saver); saver = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch { /* private window: the film still works for this visit */ } }, 400);
+  };
   const shots = (fn: (s: Shot[]) => Shot[]) => { const f = get().ensure(); change({ ...f, shots: fn([...f.shots]) }) };
   return {
     film: null, t: 0, playing: false, rate: 1, shot: 0, point: -1, view: 'camera', exporting: IDLE, soloShot: false, panel: 'shot', past: [], set: (p) => set(p),
     ensure() { let f = get().film; if (!f) { try { const s = localStorage.getItem(KEY); if (s) f = parseFilm(s) } catch { f = null } f ??= defaultFilm(); set({ film: f }) } return f },
-    change, undo() { const p = get().past; if (p.length) { const f = p[p.length - 1]; set({ film: f, past: p.slice(0, -1), t: clampT(f, get().t), shot: Math.min(get().shot, f.shots.length - 1), point: -1 }) } },
+    change, undo() { lastEdit = 0; const p = get().past; if (p.length) { const f = p[p.length - 1]; set({ film: f, past: p.slice(0, -1), t: clampT(f, get().t), shot: Math.min(get().shot, f.shots.length - 1), point: -1 }) } },
     editShot: (i, p) => shots((s) => { s[i] = { ...s[i], ...p }; return s }),
     editPoint: (i, j, p) => shots((s) => { const w = [...s[i].waypoints]; w[j] = { ...w[j], ...p }; s[i] = { ...s[i], waypoints: w, move: 'custom' }; return s }),
     addPoint(i, after, at) { shots((s) => { const w = [...s[i].waypoints], a = w[after] ?? w[w.length - 1], b = w[after + 1], c = w[after - 1]; const n = b ? { ...a, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, alt: (a.alt + b.alt) / 2 } : c ? { ...a, x: 2 * a.x - c.x, z: 2 * a.z - c.z } : { ...a, x: a.x + 40 }; w.splice(after + 1, 0, { ...n, ...at }); s[i] = { ...s[i], waypoints: w, move: 'custom' }; return s }); set({ point: after + 1 }) },

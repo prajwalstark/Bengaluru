@@ -7,6 +7,7 @@ import { addSystem } from '../world/engine';
 import { U } from '../world/materials';
 import { rig } from './CameraController';
 import { drone } from '../cinematic/DroneCamera';
+import { useFilm } from '../cinematic/filmStore';
 import { drive } from './DriveController';
 import { earth } from './EarthController';
 import { flight } from './FlightController';
@@ -22,7 +23,7 @@ export function here(): { x: number; z: number } {
   const [x, z] = groundUnderView(rig.pose, 1500); return { x, z };
 }
 export function setMode(m: Mode) {
-  if (rig.mode === m) return; const s = S(); if (m === 'drive') drive.setCar(s.car);
+  if (rig.mode === m) return; const s = S(); if (useFilm.getState().exporting.state === 'running') { s.set({ hint: 'The film is rendering. Cancel the export to leave Drone Tour.' }); return } if (m === 'drive') drive.setCar(s.car);
   rig.switchTo(m); s.set({ mode: m, map2d: m === 'earth' ? s.map2d : false, satellite: m === 'earth' ? s.satellite : false });
   const r = S().route; if (r && ((m === 'drive' && r.profile !== 'drive') || (m === 'walk' && r.profile !== 'walk'))) routeTo(r.to, m);
 }

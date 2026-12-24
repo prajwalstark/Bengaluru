@@ -17,7 +17,7 @@ function besideTrain(seconds: number) {
 /** The 62 second film, storyboarded over real positions. Cut points match the brief to the second. */
 export function defaultFilm(): Film {
   const gate = at('gateway', 46), orion = at('orion', 9), wtc = at('wtc', 52), isk = at('iskcon', 14), hill = at('iskcon', 14), gt = at('gtworld', 9), vjm = at('vijayanagar-metro', 4), mk = at('vijayanagar-market', 0), raj = at('rajajinagar', 0), rkr = at('rajkumar-road', 0), maha = at('mahalakshmi', 0);
-  return { version: 1, name: 'West Bengaluru, Orion Mall to Vijayanagar', titles: true, shots: [
+  return { version: 1, name: 'West Bengaluru, Orion Mall to Vijayanagar', titles: true, music: true, shots: [
     // 0 to 7: over Rajajinagar towards the towers of Brigade Gateway
     S('reveal', gate, { name: 'Rajajinagar to Brigade Gateway', duration: 7, ease: 'sine.out', waypoints: [wp(900, -1230, 205, { fov: 48 }), wp(1030, -1440, 185, { fov: 46 }), wp(1150, -1610, 165, { fov: 45 }), wp(1235, -1725, 150, { fov: 44 })], time: 'golden', traffic: 'high' }),
     // 7 to 15: the lake, the towers and the mall
