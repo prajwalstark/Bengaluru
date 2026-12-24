@@ -40,6 +40,12 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] Interface pass, touch controls
 - [x] Browser test suite
 
+## Blender render
+- [x] Export of every shot: geometry, moving parts per frame, camera, light, titles, soundtrack
+- [x] Shader translator (GLSL to Blender nodes), scene builder, light meter, resumable rendering
+- [x] A still from each of the 12 shots compared with the app's own frame (Cycles)
+- [ ] The full film rendered on a real graphics card
+
 ## Not verified yet
 - Frame rate on a real graphics card. Development ran on a software renderer, so the quality tiers are tuned by triangle and draw-call counts, not by measured frame rate.
 - How the soundtrack and city sounds feel to a listener. Levels, tuning and distance response are measured by tests.

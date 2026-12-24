@@ -69,6 +69,7 @@ export function patchStandard(mat: THREE.MeshStandardMaterial, key: string, p: P
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${p.emissive ?? ''}`);
   };
   mat.customProgramCacheKey = () => key;
+  mat.userData.patch = { key, ...p }; // read by the Blender export
   return mat;
 }
 

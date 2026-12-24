@@ -40,7 +40,7 @@ const poolMat = new THREE.ShaderMaterial({
 /** Street lamps (procedural, at kerbs of mapped roads), signals at mapped nodes, shelters at mapped stops. */
 class Furniture implements Layer {
   group = new THREE.Group();
-  private lamps = new Map<string, { posts: THREE.InstancedMesh; pools: THREE.InstancedMesh; glow: THREE.Points }>();
+  lamps = new Map<string, { posts: THREE.InstancedMesh; pools: THREE.InstancedMesh; glow: THREE.Points }>();
   private poolGeo = (() => { const n = 5, p: number[] = [], ix: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) p.push((i / n) * 2 - 1, 0, (j / n) * 2 - 1); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; ix.push(a, a + n + 1, a + n + 2, a, a + n + 2, a + 1) } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g })();
   private glowMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight, uH: { value: 800 } },
@@ -62,7 +62,7 @@ class Furniture implements Layer {
   }
   drop(c: Chunk) { const l = this.lamps.get(c.key); if (!l) return; for (const m of [l.posts, l.pools, l.glow]) this.group.remove(m); l.posts.dispose(); l.pools.dispose(); l.glow.geometry.dispose(); this.lamps.delete(c.key) }
 
-  private poles: THREE.InstancedMesh; private bulbs: THREE.InstancedMesh; private stops: THREE.InstancedMesh;
+  poles: THREE.InstancedMesh; bulbs: THREE.InstancedMesh; stops: THREE.InstancedMesh;
   constructor() {
     const net = roadNet(), r = net.r, m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     for (const node of r.signals) for (const e of net.adj[node]) {
@@ -96,8 +96,9 @@ export function busStops(): BusStop[] {
   return stopsCache;
 }
 let inst: Furniture | undefined;
+export const furniture = () => (inst ??= new Furniture());
 export function StreetFurniture() {
-  const l = useMemo(() => (inst ??= new Furniture()), []);
+  const l = useMemo(furniture, []);
   useEffect(() => { const a = engine.streaming.addLayer(l), b = addSystem(61, () => l.update()); return () => { a(); b() } }, [l]);
   return <primitive object={l.group} />;
 }

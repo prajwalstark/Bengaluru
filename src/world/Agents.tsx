@@ -32,7 +32,7 @@ const CAP = 1300;
 
 class AgentLayer {
   group = new THREE.Group();
-  private near: THREE.InstancedMesh[]; private far: THREE.InstancedMesh[]; private people: THREE.InstancedMesh[]; private trains: THREE.InstancedMesh; private beams: THREE.InstancedMesh;
+  near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; people: THREE.InstancedMesh[]; trains: THREE.InstancedMesh; beams: THREE.InstancedMesh;
   private fr = new THREE.Frustum(); private pv = new THREE.Matrix4(); private sph = new THREE.Sphere(); private acc = 0;
   constructor() {
     const mk = (g: THREE.BufferGeometry, m: THREE.Material, cap: number, attr: [string, number][], color = true) => {
@@ -92,8 +92,9 @@ function flush(m: THREE.InstancedMesh, n: number) {
   for (const k of ['iState', 'iAnim']) if (m.geometry.attributes[k]) m.geometry.attributes[k].needsUpdate = true;
 }
 let layer: AgentLayer | undefined;
+export const agentLayer = () => (layer ??= new AgentLayer());
 export function Agents() {
-  const l = useMemo(() => (layer ??= new AgentLayer()), []);
+  const l = useMemo(agentLayer, []);
   useEffect(() => addSystem(30, (dt) => l.update(dt)), [l]);
   return <primitive object={l.group} />;
 }

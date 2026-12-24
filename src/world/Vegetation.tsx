@@ -74,14 +74,14 @@ const treeMat = (near: boolean) => patchStandard(new THREE.MeshStandardMaterial(
 export class VegetationLayer implements Layer {
   group = new THREE.Group();
   private byChunk = new Map<string, THREE.InstancedMesh[]>();
-  private geoFar = HABIT.map((h, k) => mergeGeometries([trunk(h, 3), blob(h, 0, k)])!);
-  private geoMid = HABIT.map((h, k) => mergeGeometries([trunk(h, 5), blob(h, 2, k + 3)])!);
+  geoFar = HABIT.map((h, k) => mergeGeometries([trunk(h, 3), blob(h, 0, k)])!);
+  geoMid = HABIT.map((h, k) => mergeGeometries([trunk(h, 5), blob(h, 2, k + 3)])!);
   private matF = treeMat(false);
   near: THREE.InstancedMesh[];
   private static CAP = 260;
   private last = new THREE.Vector3(1e9, 0, 0);
   constructor() {
-    const matN = treeMat(true), base = matN.onBeforeCompile, tex = leafTexture();
+    const matN = treeMat(true), base = matN.onBeforeCompile, tex = leafTexture(); matN.userData.leaf = tex;
     matN.onBeforeCompile = (s, r) => { base.call(matN, s, r); s.uniforms.uLeafT = { value: tex } };
     this.near = HABIT.map((_, k) => { const m = new THREE.InstancedMesh(nearTree(k), matN, VegetationLayer.CAP); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m });
   }

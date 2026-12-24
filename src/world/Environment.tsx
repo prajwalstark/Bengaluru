@@ -47,7 +47,7 @@ const SUN = new THREE.DirectionalLight(0xffffff, 1);
 export const environment = {
   hour: TIME_HOURS[useWorld.getState().time],
   weather: { ...WEATHER[useWorld.getState().weather] } as WeatherState,
-  sunDir: new THREE.Vector3(0, 1, 0), elevation: 45, flash: 0, skyMat,
+  sunDir: new THREE.Vector3(0, 1, 0), elevation: 45, flash: 0, skyMat, lights: { hemi: HEMI, sun: SUN },
   sky: { zenith: new THREE.Color(), horizon: new THREE.Color(), sun: new THREE.Color(), ambient: 1, night: 0 } as SkyState,
   /** jump straight to the selected presets, used on load and by the film renderer */
   snap() { const s = useWorld.getState(); this.hour = TIME_HOURS[s.time]; Object.assign(this.weather, WEATHER[s.weather]) },

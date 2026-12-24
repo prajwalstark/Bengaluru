@@ -45,6 +45,18 @@ On a computer without a graphics card, expect about 4 to 5 seconds per 1080p fra
 
 Useful options: `--quality medium`, `--from 15 --to 24`, `--film my-film.json`, `--silent` for no soundtrack. Files go to `output/`. The music and every sound effect are synthesised by the code in `src/audio`, so no recordings need a licence.
 
+### Rendering with Blender
+
+Blender can render the same film with true shadows, reflections and bounced light. It needs [Blender 5.3](https://www.blender.org) and FFmpeg.
+
+```bash
+npm run blender -- --size 1080p
+```
+
+The app writes out each shot (buildings, streets, trees, and every vehicle, train and person for every frame), Blender rebuilds it, and FFmpeg adds the titles and soundtrack. The app's own surface shaders are translated into Blender materials, so windows, shop fronts, signs and road paint match. Run the same command again after an interruption and it carries on.
+
+Options: `--engine cycles` for full ray tracing (slower), `--samples 64`, `--shots 4,7`, `--film my-film.json`, `--reuse` to skip the export. Allow 5 GB of disk space for the scene files, plus the frames. Two limits: falling rain is not drawn, and the live app itself still runs on Three.js, since Blender cannot run in a browser.
+
 ## Tests
 
 ```bash
