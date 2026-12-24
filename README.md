@@ -28,7 +28,7 @@ On a touch screen a thumb stick replaces the keys. Sound is off until you turn i
 
 ## The film
 
-Drone Tour plays a 62 second film of twelve shots along the corridor. In **Edit path** you can drag waypoints in the city (Shift for height, Alt-click to add), change the camera move, subject, lens, easing, light, weather and captions, drag shot edges on the timeline, and save or load the result as a file.
+Drone Tour plays a 62 second film of twelve shots along the corridor. Two more routes, a corridor flight and a landmark circuit, are under "Start from". In **Edit path** you can drag waypoints in the city (Shift for height, Alt-click to add), change the camera move, subject, lens, easing, light, weather and captions, drag shot edges on the timeline, and save or load the result as a file.
 
 **Export** renders an MP4 (H.264, 30 fps, 1080p or 4K) one frame at a time, so the video is smooth however slow the computer is. With `npm run dev` it uses FFmpeg on your computer. Without FFmpeg it uses the encoder built into Chrome or Edge.
 
@@ -41,7 +41,9 @@ npm run render -- --size 1080p
 npm run render -- --size 4k
 ```
 
-Useful options: `--quality medium`, `--from 15 --to 24`, `--film my-film.json`, `--gpu` to use the graphics card, `--silent` for no soundtrack. Files go to `output/`. The music and every sound effect are synthesised by the code in `src/audio`, so no recordings need a licence.
+On a computer without a graphics card, expect about 4 to 5 seconds per 1080p frame and 12 seconds per 4K frame: about 2.5 hours and 6 hours for the whole film. Add `--gpu` if you have one.
+
+Useful options: `--quality medium`, `--from 15 --to 24`, `--film my-film.json`, `--silent` for no soundtrack. Files go to `output/`. The music and every sound effect are synthesised by the code in `src/audio`, so no recordings need a licence.
 
 ## Tests
 

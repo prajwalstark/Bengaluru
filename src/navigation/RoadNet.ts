@@ -86,12 +86,12 @@ export class RoadNet {
     for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const e of this.grid.get((cx + i + 500) * 2000 + cz + j + 500) ?? []) out.add(e);
     return out;
   }
-  /** metres between a point and the nearest carriageway edge; negative inside a lane */
-  kerbDistance(x: number, z: number) {
+  /** metres between a point and the nearest carriageway edge; negative inside a lane. Decks count where they are lower than `deck` metres, as on ramps */
+  kerbDistance(x: number, z: number, deck = 0) {
     const r = this.r; let best = 60;
     for (const e of this.edgesNear(x, z, 60)) {
-      if (!this.drivable(e) || r.eFlags[e] & RF.Elevated) continue;
-      for (let k = r.eStart[e]; k < r.eStart[e + 1] - 1; k++) { const ax = r.pPos[k * 2], az = r.pPos[k * 2 + 1], bx = r.pPos[k * 2 + 2] - ax, bz = r.pPos[k * 2 + 3] - az, l = bx * bx + bz * bz, t = l ? Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / l)) : 0; best = Math.min(best, Math.hypot(x - ax - bx * t, z - az - bz * t) - this.width(e) / 2) }
+      const up = !!(r.eFlags[e] & RF.Elevated); if (!this.drivable(e) || (up && !deck)) continue;
+      for (let k = r.eStart[e]; k < r.eStart[e + 1] - 1; k++) { const ax = r.pPos[k * 2], az = r.pPos[k * 2 + 1], bx = r.pPos[k * 2 + 2] - ax, bz = r.pPos[k * 2 + 3] - az, l = bx * bx + bz * bz, t = l ? Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / l)) : 0; if (up && r.pOff[k] + (r.pOff[k + 1] - r.pOff[k]) * t > deck) continue; best = Math.min(best, Math.hypot(x - ax - bx * t, z - az - bz * t) - this.width(e) / 2) }
     }
     return best;
   }

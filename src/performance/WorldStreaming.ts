@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ChunkResult, DetailResult, RoadLite, WorkerInit } from '../workers/chunk.worker';
 import { useWorld } from '../state/worldStore';
+import { roadNet } from '../navigation/RoadNet';
 import { world } from '../world/WorldData';
 import { QUALITY, type QualityProfile } from './LODManager';
 
@@ -13,6 +14,15 @@ export interface Layer {
   add(c: Chunk): void;
   setDetail?(c: Chunk, on: boolean): void;
   drop(c: Chunk): void;
+}
+
+/** road widths are estimates, so a few generated lamps and mapped trees land inside a carriageway: leave those out */
+function clearRoads(c: { x: number; z: number }, data: ChunkResult) {
+  const net = roadNet(), S = world.meta.chunk, x0 = c.x - S / 2, z0 = c.z - S / 2, inside = (x: number, z: number) => net.kerbDistance(x, z, 6) < -0.3, t = data.trees, L = data.lamps;
+  const keep: number[] = []; for (let i = 0; i < t.kind.length; i++) if (!inside(x0 + t.pos[i * 2] / 50, z0 + t.pos[i * 2 + 1] / 50)) keep.push(i);
+  if (keep.length < t.kind.length) data.trees = { pos: Int16Array.from(keep.flatMap((i) => [t.pos[i * 2], t.pos[i * 2 + 1]])), h: Uint8Array.from(keep, (i) => t.h[i]), kind: Uint8Array.from(keep, (i) => t.kind[i]) };
+  const lamps: number[] = []; for (let i = 0; i < L.length; i += 5) if (L[i + 3] >= 1 || !inside(x0 + L[i], z0 + L[i + 1])) for (let q = 0; q < 5; q++) lamps.push(L[i + q]);
+  if (lamps.length < L.length) data.lamps = Float32Array.from(lamps);
 }
 
 /** Loads the city around the camera nearest-first, on a small worker pool, and frees what falls behind. */
@@ -93,6 +103,7 @@ export class WorldStreaming {
       this.pending.add(c.key);
       this.run<ChunkResult>('chunk', c.cx, c.cz).then(
         (data) => {
+          clearRoads(c, data);
           const k: Chunk = { ...c, data, detail: null, detailState: 0, dist: d };
           this.chunks.set(c.key, k);
           for (const l of this.layers) l.add(k);

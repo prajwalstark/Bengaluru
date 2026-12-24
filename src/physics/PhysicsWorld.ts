@@ -4,7 +4,8 @@ import { VSPEC } from '../simulation/TrafficSimulation';
 import { trafficSim } from '../world/Agents';
 import { engine } from '../world/engine';
 import { landmarkGroup } from '../world/Landmarks';
-import { world } from '../world/WorldData';
+import { roadNet } from '../navigation/RoadNet';
+import { RF, world } from '../world/WorldData';
 
 export const G_STATIC = 0x0001, G_PLAYER = 0x0002, G_TRAFFIC = 0x0004;
 export const groups = (member: number, filter: number) => (member << 16) | filter;
@@ -33,11 +34,20 @@ export class Physics {
     const ix = index ? Uint32Array.from(index) : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
     return this.w.createCollider(RAPIER.ColliderDesc.trimesh(pos, ix, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(1).setCollisionGroups(groups(G_STATIC, G_PLAYER)));
   }
+  private decks = { x: 1e9, z: 1e9, keys: [] as string[] };
+  /** a flyover belongs, whole, to the block under its middle, which can be far from the ramp the player is on */
+  private deckBlocks(x: number, z: number) {
+    const D = this.decks; if (Math.hypot(x - D.x, z - D.z) < 12) return D.keys;
+    const net = roadNet(), r = net.r, S = world.meta.chunk, out = new Set<string>();
+    for (const e of net.edgesNear(x, z, 60)) if (r.eFlags[e] & RF.Elevated) { const mid = (r.eStart[e] + r.eStart[e + 1]) >> 1; out.add(`${Math.floor(r.pPos[mid * 2] / S)}_${Math.floor(r.pPos[mid * 2 + 1] / S)}`) }
+    this.decks = { x, z, keys: [...out] }; return this.decks.keys;
+  }
   /** make sure everything within reach of (x, z) is solid; false while the block is still streaming in */
   prepare(x: number, z: number) {
     if (!this.ok) return false;
     const S = world.meta.chunk, near = 45; let ready = true; const want = new Set<string>();
     for (const [a, b] of [[0, 0], [near, 0], [-near, 0], [0, near], [0, -near]]) want.add(`${Math.floor((x + a) / S)}_${Math.floor((z + b) / S)}`);
+    for (const k of this.deckBlocks(x, z)) want.add(k);
     let built = 0;
     for (const k of want) {
       if (this.chunks.has(k)) continue;
@@ -51,7 +61,7 @@ export class Physics {
       for (let i = 0; i < L.length; i += 5) if (L[i + 3] < 1) post(x0 + L[i], z0 + L[i + 1], 0.12);
       this.chunks.set(k, list);
     }
-    for (const [k, list] of this.chunks) { const [a, b] = k.split('_').map(Number); if (Math.hypot((a + 0.5) * S - x, (b + 0.5) * S - z) > S * 1.7) { for (const c of list) this.w.removeCollider(c, false); this.chunks.delete(k) } }
+    for (const [k, list] of this.chunks) { if (want.has(k)) continue; const [a, b] = k.split('_').map(Number); if (Math.hypot((a + 0.5) * S - x, (b + 0.5) * S - z) > S * 1.7) { for (const c of list) this.w.removeCollider(c, false); this.chunks.delete(k) } }
     for (const l of this.landmarks) {
       const d = Math.max(l.box.min.x - x, x - l.box.max.x, l.box.min.z - z, z - l.box.max.z);
       if (d < 60 && !l.col) l.col = this.mesh(l.geo.attributes.position.array as Float32Array, null); else if (d > 160 && l.col) { this.w.removeCollider(l.col, false); l.col = null }

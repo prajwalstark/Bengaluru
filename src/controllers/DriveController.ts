@@ -41,7 +41,7 @@ export class DriveController implements Controller {
   route: { pts: [number, number, number][]; i: number; on: boolean } | null = null;
   private body: RAPIER.RigidBody | null = null; private ctl: DynamicRayCastVehicleController | null = null;
   private mesh: THREE.InstancedMesh | null = null; private cab = new THREE.Group(); private wheelMesh: THREE.Object3D;
-  private camYaw = 0; private orbit = new THREE.Vector2(); private look = new THREE.Vector2(); private idle = 0; private acc = 0; private ready = false; private dist = 7.2; private cam = new THREE.Vector3(); private stuck = 0; private lean = 0;
+  private camYaw = 0; private orbit = new THREE.Vector2(); private look = new THREE.Vector2(); private idle = 0; private acc = 0; private ready = false; private dist = 7.2; private cam = new THREE.Vector3(); private stuck = 0; private jam = 0; private back = 0; private tries = 0; private heldAt = 0; private lean = 0;
 
   constructor() {
     const dark = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.85 }), trim = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.6 });
@@ -90,6 +90,14 @@ export class DriveController implements Controller {
     const T = trafficSim(); T.vehicles = T.vehicles.filter((v) => Math.hypot(v.x - this.pos.x, v.z - this.pos.z) > 12);
     this.place(DriveController.lane(this.pos.x, this.pos.z, this.yaw + Math.PI)); if (this.body) { this.body.setTranslation(this.pos, true); this.body.setRotation(this.quat, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true) }
   }
+  /** put the car on the route a little further on, at the height of the road it follows, flyovers included */
+  private rejoin(p: number[][], i: number) {
+    let d = 0; while (i < p.length - 3 && d < 9) { d += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][2] - p[i][2]); i++ }
+    this.reset(); this.place({ x: p[i][0], y: p[i][1], z: p[i][2], yaw: Math.atan2(p[i + 1][0] - p[i][0], p[i + 1][2] - p[i][2]) }); this.body?.setTranslation(this.pos, true); this.body?.setRotation(this.quat, true);
+    const T = trafficSim(); T.vehicles = T.vehicles.filter((v) => Math.hypot(v.x - this.pos.x, v.z - this.pos.z) > 12); this.jam = this.tries = 0; this.rejoins++;
+  }
+  /** how often the route follower had to be put back on the road */
+  rejoins = 0;
   teleport(x: number, z: number) { this.pos.set(x, 0, z); this.reset() }
 
   private pilot(): { th: number; br: number; st: number } | null {
@@ -111,7 +119,12 @@ export class DriveController implements Controller {
     }
     const net = roadNet(), h = net.nearest(this.pos.x, this.pos.z, (q) => net.drivable(q), 40); if (h) { const o = net.at(h.e, h.s), fwd = o.dx * sin + o.dz * cos > 0, node = fwd ? net.r.eB[h.e] : net.r.eA[h.e], rem = (fwd ? net.len(h.e) - h.s : h.s) - net.trim[node]; if (net.signal[node] && net.len(h.e) > 22 && rem > -2 && rem < 32 && trafficSim().signals.state(node, h.e, fwd, trafficSim().time) === 2) want = Math.min(want, Math.max(0, (rem - 3.5) * 0.45)) }
     for (const [e2, list] of trafficSim().crossing) if (h && e2 === h.e) for (const s of list) { const q = net.at(e2, s), f = (q.x - this.pos.x) * sin + (q.z - this.pos.z) * cos; if (f > 0 && f < 20) want = Math.min(want, Math.max(0, (f - 6) * 0.5)) }
-    const dv = want - this.speed; if (this.speed < 0.3 && want > 2) this.stuck += 1 / 60; else this.stuck = 0; if (this.stuck > 6) { this.reset(); this.stuck = 0 }
+    // held by something solid: back off and steer around it, and only then rejoin the route past it.
+    // boxed in by traffic for longer than any red light lasts: rejoin as well, or the trip would never end
+    if (this.back > 0) { this.back -= 1 / 60; return { th: -0.8, br: 0, st: this.tries % 2 ? 0.7 : -0.7 } }
+    if (this.speed < 0.3 && want > 2) this.stuck += 1 / 60; else this.stuck = 0; if (bi > this.heldAt + 4 || bi < this.heldAt - 8) this.tries = 0; this.jam = this.speed < 0.5 ? this.jam + 1 / 60 : 0;
+    if (this.stuck > 1.5 && this.tries < 2) { this.tries++; this.heldAt = bi; this.stuck = 0; this.back = 1.6 } else if (this.stuck > 1.5 || this.jam > 90) { this.rejoin(p, bi); return { th: 0, br: 1, st: 0 } }
+    const dv = want - this.speed;
     return { th: dv > 0 ? Math.min(1, dv * 0.45) : 0, br: dv < -0.8 ? Math.min(1, -dv * 0.3) : 0, st: THREE.MathUtils.clamp(e * 1.5, -1, 1) };
   }
 

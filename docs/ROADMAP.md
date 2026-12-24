@@ -30,11 +30,17 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 ## Phase 4: Cinematic system
 - [x] Drone spline camera and shot library
 - [x] Flight path editor and timeline
-- [ ] 62 second film
-- [ ] MP4 export at 1080p and 4K
+- [x] 62 second film, rendered in full at 1080p (1,860 frames, H.264, AAC sound)
+- [x] MP4 export at 1080p and 4K, in the app and from the command line
+- [ ] Full-length 4K master (a clip has been rendered and checked; see the README for the command)
 
 ## Phase 5: Optimisation and polish
 - [x] LOD, quality tiers, adaptive resolution
 - [x] Positional audio
 - [x] Interface pass, touch controls
 - [x] Browser test suite
+
+## Not verified yet
+- Frame rate on a real graphics card. Development ran on a software renderer, so the quality tiers are tuned by triangle and draw-call counts, not by measured frame rate.
+- How the soundtrack and city sounds feel to a listener. Levels, tuning and distance response are measured by tests.
+- Touch controls on a physical phone. They were tested in an emulated one.
