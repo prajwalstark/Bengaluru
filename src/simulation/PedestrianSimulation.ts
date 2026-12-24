@@ -20,7 +20,9 @@ export class PedestrianSimulation {
     const c = world.roads.crossings;
     for (let i = 0; i < c.length; i += 2) (this.crossAt.get(c[i]) ?? this.crossAt.set(c[i], []).get(c[i])!).push(c[i + 1]);
   }
-  private walkable(e: number) { const c = this.net.r.eCls[e]; return (this.net.r.eFlags[e] & 4) !== 0 && !(this.net.r.eFlags[e] & (16 | 64)) && c !== 0 && c !== 11 }
+  /** mapped paths that lead through a building, such as mall corridors: no clearance on either side */
+  private indoor = (() => { const r = this.net.r, out = new Uint8Array(r.eA.length); for (let e = 0; e < out.length; e++) for (let k = r.eStart[e]; k < r.eStart[e + 1] - 1; k++) if (r.pClr[k * 2] < 3 && r.pClr[k * 2 + 1] < 3) { out[e] = 1; break } return out })();
+  private walkable(e: number) { if (this.indoor[e]) return false; const c = this.net.r.eCls[e]; return (this.net.r.eFlags[e] & 4) !== 0 && !(this.net.r.eFlags[e] & (16 | 64)) && c !== 0 && c !== 11 }
   private off(e: number) { const c = this.net.r.eCls[e]; return c >= 8 && c <= 12 ? 0.4 : this.net.width(e) / 2 + (c <= 3 ? 1.1 : 0.45) }
 
   private spawn(cx: number, cz: number, R: number, edges: number[]) {

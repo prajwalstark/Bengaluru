@@ -12,7 +12,7 @@ const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padSta
 function Titles({ lift }: { lift: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    void loadTitleFonts(); let id = 0; const draw = () => { id = requestAnimationFrame(draw); const c = ref.current, s = useFilm.getState(); if (!c || !s.film) return; const r = Math.min(devicePixelRatio, 2), w = Math.round(innerWidth * r), h = Math.round((innerHeight - lift) * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const x = c.getContext('2d')!; x.clearRect(0, 0, w, h); if (s.view === 'camera' && s.exporting.state !== 'running') drawTitles(x, w, h, s.film, s.t) }; draw(); return () => cancelAnimationFrame(id);
+    void loadTitleFonts(); let id = 0; const draw = () => { id = requestAnimationFrame(draw); const c = ref.current, s = useFilm.getState(); if (!c || !s.film) return; const r = Math.min(devicePixelRatio, 2), w = Math.round(innerWidth * r), h = Math.round((innerHeight - lift) * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const x = c.getContext('2d')!; x.clearRect(0, 0, w, h); if (s.view === 'camera' && s.exporting.state !== 'running') drawTitles(x, w, h, s.film, s.t, s.playing) }; draw(); return () => cancelAnimationFrame(id);
   }, [lift]);
   return <canvas ref={ref} className={"titles" + (lift ? " up" : "")} style={{ height: `calc(100% - ${lift}px)` }} aria-hidden="true" />;
 }

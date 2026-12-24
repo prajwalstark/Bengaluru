@@ -18,9 +18,37 @@ Then open http://localhost:5173. The city data is in the repository, so nothing 
 | Walk (1) | WASD, Shift to run, Space to jump, drag to look, V for first or third person |
 | Drive (2) | WASD or arrows, Space handbrake, H horn, V cockpit or chase, R back to the road |
 | Fly (3) | WASD, E and Q for height, Shift faster, wheel sets speed |
+| Drone Tour (4) | Space plays the film, E edits the path in 3D |
 | Earth (5) | Drag, wheel to zoom at the cursor, right-drag to tilt; 2D map and satellite drape |
 
 `/` opens search. Click any building for its height, where that height came from, and its footprint source.
 Routes follow the mapped road graph with one-way streets and turn bans, and "Follow for me" drives or walks them.
+
+On a touch screen a thumb stick replaces the keys. Sound is off until you turn it on in Settings, where each source has its own volume.
+
+## The film
+
+Drone Tour plays a 62 second film of twelve shots along the corridor. In **Edit path** you can drag waypoints in the city (Shift for height, Alt-click to add), change the camera move, subject, lens, easing, light, weather and captions, drag shot edges on the timeline, and save or load the result as a file.
+
+**Export** renders an MP4 (H.264, 30 fps, 1080p or 4K) one frame at a time, so the video is smooth however slow the computer is. With `npm run dev` it uses FFmpeg on your computer. Without FFmpeg it uses the encoder built into Chrome or Edge.
+
+The same render runs from the command line and continues where it stopped if interrupted:
+
+```bash
+npm run render -- --size 1080p
+```
+```bash
+npm run render -- --size 4k
+```
+
+Useful options: `--quality medium`, `--from 15 --to 24`, `--film my-film.json`, `--gpu` to use the graphics card, `--silent` for no soundtrack. Files go to `output/`. The music and every sound effect are synthesised by the code in `src/audio`, so no recordings need a licence.
+
+## Tests
+
+```bash
+npm test
+```
+
+This drives the real app in a headless browser: map accuracy, traffic rules, people against building footprints, walking and driving, the interface, the film's flight path against solid buildings, exports, and measured sound levels. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and [docs/DATA.md](docs/DATA.md) for what is real, what is generated, and licences.

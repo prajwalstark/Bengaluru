@@ -28,13 +28,13 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] Seamless transitions between every mode
 
 ## Phase 4: Cinematic system
-- [ ] Drone spline camera and shot library
-- [ ] Flight path editor and timeline
+- [x] Drone spline camera and shot library
+- [x] Flight path editor and timeline
 - [ ] 62 second film
 - [ ] MP4 export at 1080p and 4K
 
 ## Phase 5: Optimisation and polish
-- [ ] LOD, quality tiers, adaptive resolution
-- [ ] Positional audio
-- [ ] Interface pass, touch controls
-- [ ] Browser test suite
+- [x] LOD, quality tiers, adaptive resolution
+- [x] Positional audio
+- [x] Interface pass, touch controls
+- [x] Browser test suite

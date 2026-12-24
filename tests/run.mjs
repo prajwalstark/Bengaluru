@@ -11,7 +11,7 @@ const dir = import.meta.dirname, flat = (o, p = '') => Object.entries(o ?? {}).f
 const SUITES = {
   geo: { node: true }, score: { node: true },
   sim: { query: 'quality=low', check: (r) => [[r.vehicles?.wrongWay ?? 0, 0, 'wrong-way vehicles'], [r.vehicles?.redPasses ?? 0, 0, 'red lights passed']] },
-  move: { query: 'quality=low' }, ui: { query: 'quality=low', size: [1280, 800] }, film: { query: 'quality=low', check: (r) => [[r.total, 62, 'film length'], ...r.out.map((l) => [+/through (\d+)/.exec(l)[1], 0, 'passes through: ' + l.split(':')[0]])] },
+  people: { query: 'quality=low' }, move: { query: 'quality=low' }, ui: { query: 'quality=low', size: [1280, 800] }, film: { query: 'quality=low', check: (r) => [[r.total, 62, 'film length'], ...r.out.map((l) => [+/through (\d+)/.exec(l)[1], 0, 'passes through: ' + l.split(':')[0]])] },
   filmui: { query: 'quality=low', size: [1280, 800] }, audio: { query: 'quality=low' }, transitions: { query: 'quality=low' }, corridor: { query: 'quality=low&go=drive', slow: true },
 };
 const want = process.argv.slice(2), names = want.length ? want : Object.keys(SUITES); for (const n of names) if (!SUITES[n]) { console.error(`No suite called ${n}. Choose from ${Object.keys(SUITES).join(', ')}.`); process.exit(2) }

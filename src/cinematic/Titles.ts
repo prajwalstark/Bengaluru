@@ -7,7 +7,7 @@ export const loadTitleFonts = () => Promise.all([document.fonts.load(`600 60px "
 const env = (t: number, a: number, b: number, i = 0.7, o = 0.6) => (t <= a || t >= b ? 0 : t < a + i ? gsap.parseEase('power2.out')((t - a) / i) : t > b - o ? gsap.parseEase('power2.in')((b - t) / o) : 1);
 
 /** Titles, labels and fades for one instant. The live preview and the exporter share it, so they always match. */
-export function drawTitles(c: CanvasRenderingContext2D, w: number, h: number, film: Film, t: number) {
+export function drawTitles(c: CanvasRenderingContext2D, w: number, h: number, film: Film, t: number, dips = true) {
   const k = h / 1080, L = filmLength(film), { i, start, local } = shotAt(film, t), shot = film.shots[i], m = 96 * k, end = L - 4.7; c.save(); c.textBaseline = 'alphabetic';
   const text = (s: string, x: number, y: number, size: number, weight: number, a: number, font = FONT, color = '255,255,255') => { c.font = `${weight} ${size * k}px ${font}`; c.fillStyle = `rgba(${color},${a})`; c.fillText(s, x, y) };
   const shade = (a: number, from: number) => { const g = c.createLinearGradient(0, h * from, 0, h); g.addColorStop(0, 'rgba(6,9,13,0)'); g.addColorStop(1, `rgba(6,9,13,${a})`); c.fillStyle = g; c.fillRect(0, h * from, w, h * (1 - from)) };
@@ -24,5 +24,5 @@ export function drawTitles(c: CanvasRenderingContext2D, w: number, h: number, fi
   }
   // dips to black: film start and end, plus any shot joined by a fade
   let b = Math.max(1 - Math.min(1, t / 0.8), film.titles ? Math.max(0, 1 - (L - t) / 0.7) : 0); if (shot.join === 'fade' && i) b = Math.max(b, 1 - local / 0.4); if (film.shots[i + 1]?.join === 'fade') b = Math.max(b, 1 - (start + shot.duration - t) / 0.4);
-  if (b > 0) { c.fillStyle = `rgba(0,0,0,${Math.min(1, b)})`; c.fillRect(0, 0, w, h) } c.restore();
+  if (dips && b > 0) { c.fillStyle = `rgba(0,0,0,${Math.min(1, b)})`; c.fillRect(0, 0, w, h) } c.restore();
 }
