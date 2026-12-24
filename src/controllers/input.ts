@@ -43,3 +43,10 @@ export function bindInput(el: HTMLElement) {
     el.removeEventListener('wheel', wh); el.removeEventListener('contextmenu', ctx); document.removeEventListener('pointerlockchange', lock);
   };
 }
+
+/** a press that did not turn into a drag */
+export function onClick(el: HTMLElement, fn: (nx: number, ny: number) => void) {
+  let x = 0, y = 0, t = 0; const d = (e: PointerEvent) => { x = e.clientX; y = e.clientY; t = e.button === 0 ? performance.now() : 0 };
+  const u = (e: PointerEvent) => { if (t && performance.now() - t < 450 && Math.hypot(e.clientX - x, e.clientY - y) < 5 && !input.locked) { const r = el.getBoundingClientRect(); fn(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2) } };
+  el.addEventListener('pointerdown', d); el.addEventListener('pointerup', u); return () => { el.removeEventListener('pointerdown', d); el.removeEventListener('pointerup', u) };
+}

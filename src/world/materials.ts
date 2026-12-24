@@ -9,6 +9,7 @@ export const U = {
   uSat: { value: null as THREE.Texture | null },
   uSatRect: { value: new THREE.Vector4() }, // x0, z0, 1/width, 1/depth
   uNoise: { value: null as THREE.Texture | null },
+  uDrape: { value: 0 }, // 1 = Sentinel-2 imagery draped over ground and roofs
   uRefl: { value: null as THREE.Texture | null },
   uReflOn: { value: 0 },
   uReflSize: { value: new THREE.Vector2(1, 1) },
@@ -38,7 +39,7 @@ export function initMaterials(satUrl: string, rect: [number, number, number, num
 }
 
 const COMMON = /* glsl */ `
-uniform float uTime, uNight, uWet, uRain, uReflOn;
+uniform float uTime, uNight, uWet, uRain, uReflOn, uDrape;
 uniform sampler2D uSat, uNoise, uRefl;
 uniform vec4 uSatRect; uniform vec2 uReflSize;
 float h11(float p){ p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -112,6 +113,7 @@ export const groundMaterial = patchStandard(
       float pud = gPuddle * smoothstep(.25, .9, uWet);
       if (m != 5.) { gRough = mix(gRough, .32, wet * ((m == 1. || m == 2. || m == 8.) ? .9 : .3)); gRough = mix(gRough, .04, pud); c *= 1. - .45 * pud; }
       gPuddle = m == 5. ? 1. : max(pud, wet * ((m == 1. || m == 2. || m == 8.) ? .38 : 0.));
+      c = mix(c, sat * .9, uDrape); gPuddle *= 1. - uDrape;
       diffuseColor.rgb = c;`,
     rough: 'roughnessFactor = gRough;',
     normal: /* glsl */ `
@@ -122,7 +124,7 @@ export const groundMaterial = patchStandard(
       }`,
     emissive: /* glsl */ `
       if (uReflOn > .5 && gPuddle > .02 && dist < 260.) {
-        vec2 suv = gl_FragCoord.xy / uReflSize; vec3 V = normalize(cameraPosition - vW);
+        vec2 suv = gl_FragCoord.xy / uReflSize; suv.x = 1. - suv.x; vec3 V = normalize(cameraPosition - vW);
         suv += (normal.xy - normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz).xy) * .25;
         float fr = .03 + .97 * pow(1. - clamp(V.y, 0., 1.), 4.);
         float blur = (1. - smoothstep(.3, 1., gPuddle)) * 4.;
@@ -197,7 +199,7 @@ export const buildingMaterial = (uid: number) =>
         if (type == 3.) { float k = h11(seed * 5.1); c = k < .5 ? vec3(.34, .365, .38) : k < .8 ? vec3(.09, .19, .33) : vec3(.27, .18, .13); c *= .86 + .2 * smoothstep(.2, .8, abs(fract(u * 1.1) - .5) * 2.) * (1. - smoothstep(60., 200., dist)); bRough = .5; bMetal = .35; }
         else c *= .68 + .55 * n;
         c = mix(c, c * mix(.7, 1.35, clamp(dot(sat, vec3(.4)), 0., 1.)), .5);
-        c *= mix(1., .62, uWet); bRough = mix(bRough, .22, uWet * smoothstep(.42, .6, n));
+        c *= mix(1., .62, uWet); bRough = mix(bRough, .22, uWet * smoothstep(.42, .6, n)); c = mix(c, sat * .9, uDrape);
       } else {
         float fh = H / max(1., floor(H / 3.15 + .5)), top = H - v, fi = floor(v / fh), fy = fract(v / fh) * fh;
         float glassy = type == 7. ? step(9., H) : (type == 2. && H > 14. && h11(seed * 7.7) > .45) ? 1. : 0.;
@@ -274,7 +276,7 @@ export const markMaterial = patchStandard(
       else if (k == 2.) a = ln(lat, 0., .055) * dash;
       else if (k == 3.) a = step(.5, fract(lat / 1.05 + .25)) * (1. - smoothstep(250., 700., d));
       else a = 1.;
-      a *= .55 + .45 * smoothstep(.25, .55, fbm(vW.xz * 2.3)); a *= 1. - smoothstep(500., 1100., d);
+      a *= .55 + .45 * smoothstep(.25, .55, fbm(vW.xz * 2.3)); a *= (1. - smoothstep(500., 1100., d)) * (1. - uDrape);
       if (a < .02) discard;
       diffuseColor = vec4(c * mix(1., .65, uWet), a * .85);`,
     rough: 'roughnessFactor = mix(.7, .3, uWet);',

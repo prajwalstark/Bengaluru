@@ -5,3 +5,4 @@ dist
 *.log
 output
 .DS_Store
+__pycache__/

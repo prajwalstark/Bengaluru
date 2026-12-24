@@ -273,7 +273,9 @@ BCLASS = {"apartments": B_APT, "dormitory": B_APT, "residential": B_HOUSE, "hous
 BSUB = {"residential": B_HOUSE, "commercial": B_COMM, "education": B_EDU, "industrial": B_IND, "medical": B_MED, "civic": B_OFFICE,
         "transportation": B_STATION, "entertainment": B_COMM, "religious": B_TEMPLE}
 # Footprints replaced by hand-built models (OSM ids), see src/world/landmarks
-LANDMARK_FOOTPRINTS = {133117494: "orion", 149418884: "wtc", 3307038: "iskcon", 323810985: "gtworld", 1206599927: "sheraton"}
+LANDMARK_FOOTPRINTS = {133117494: "orion", 149418884: "wtc", 3307038: "iskcon", 323810985: "gtworld", 1206599927: "sheraton",
+                       347055047: "guruvayur", 1337306146: "veeranjaneya"}
+LM_NAMES = [*LANDMARK_FOOTPRINTS.values(), "metro"]  # elevated stations are modelled around their track
 
 
 def build_buildings(E, lines_main, lines_all):
@@ -350,7 +352,7 @@ def build_buildings(E, lines_main, lines_all):
             h = min(h, 9)
         ds, oid, ot = source(parent or r)
         out.append(dict(g=g, type=t, h=float(h), hs=hs, base=float(base), lev=lev, ds=ds, oid=oid, ot=ot, name=primary(r) or "",
-                        area=area, main=dmain[k] < 13, lm=LANDMARK_FOOTPRINTS.get(oid) if not r["part"] or oid == 1206599927 else None))
+                        area=area, main=dmain[k] < 13, lm="metro" if r["class"] == "train_station" and (r.get("level") or 0) >= 1 else LANDMARK_FOOTPRINTS.get(oid) if not r["part"] or oid == 1206599927 else None))
     # which walls look onto a street
     mids, ref = [], []
     for b_i, b in enumerate(out):
@@ -604,7 +606,7 @@ def main():
                  bLev=np.array([min(b["lev"], 255) for b in bs], "u1"), bSrc=np.array([b["ds"] * 4 + " nwr".index(b["ot"] or " ") for b in bs], "u1"),
                  bOsm=np.array([b["oid"] for b in bs], "f8"), bName=np.array([bnidx[b["name"]] for b in bs], "u4"),
                  bMain=np.array([b["main"] for b in bs], "u1"),
-                 bLm=np.array([0 if not b["lm"] else 1 + list(LANDMARK_FOOTPRINTS.values()).index(b["lm"]) for b in bs], "u1"))
+                 bLm=np.array([0 if not b["lm"] else 1 + LM_NAMES.index(b["lm"]) for b in bs], "u1"))
         t = (tx == k[0]) & (tz == k[1]); l = (lx == k[0]) & (lz == k[1])
         a.update(tPos=np.round((P[t] - [x0, z0]) * 50).astype("i2"), tH=np.round(size[t] * 10).astype("u1"), tKind=(spec[t] + 4 * (kind[t] == 0)).astype("u1"),
                  lamp=np.column_stack([lampP[l, 0] - x0, lampP[l, 1] - z0, lampP[l, 2], lampP[l, 3], lampP[l, 4]]).astype("f4"))
@@ -699,7 +701,7 @@ def main():
     hs = collections.Counter(b["hs"] for b in B); ds = collections.Counter(b["ds"] for b in B)
     json.dump(dict(
         origin=dict(lon=LON0, lat=LAT0, mPerLon=MLON, mPerLat=MLAT), bounds=[X0, Z0, X1, Z1], bbox=[W, S, E_, N_], chunk=CHUNK, pad=PADT,
-        chunks=chunk_index, buildingNames=bnames, version=f"{OVERTURE_RELEASE}/{int(time.time())}", landmarkFootprints=list(LANDMARK_FOOTPRINTS.values()),
+        chunks=chunk_index, buildingNames=bnames, version=f"{OVERTURE_RELEASE}/{int(time.time())}", landmarkFootprints=LM_NAMES,
         stats=dict(buildings=len(B), heightOsm=hs[0], heightLevels=hs[1], heightMeasured=hs[2], heightProcedural=hs[3], fromOsm=ds[0], fromGoogle=ds[1],
                    fromMicrosoft=ds[2], roadEdges=len(lines), roadKm=round(float(E["len"][drivable].sum()) / 1000, 1), connected=round(float(big), 4), trees=len(P),
                    treesMapped=int((kind == 0).sum()), pois=len(pois), signals=len(signals), crossings=len(crossings)),

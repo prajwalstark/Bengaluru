@@ -90,7 +90,7 @@ export function Environment() {
       SUN.intensity = 1.15 + e.flash * 2; if (!night) dir.y = Math.max(dir.y, 0.035);
       HEMI.color.copy(e.sky.zenith).lerp(e.sky.horizon, 0.45); HEMI.groundColor.copy(e.sky.horizon).multiplyScalar(0.32).lerp(e.sky.sun, 0.03);
       HEMI.intensity = 0.55 * e.sky.ambient;
-      if (night || e.sky.night > 0.5) { HEMI.color.r += 0.018; HEMI.color.g += 0.015; HEMI.color.b += 0.016; HEMI.groundColor.r += 0.05 * e.sky.night; HEMI.groundColor.g += 0.03 * e.sky.night; HEMI.groundColor.b += 0.012 * e.sky.night }
+      if (night || e.sky.night > 0.5) { const n = e.sky.night; HEMI.color.r += 0.12 * n; HEMI.color.g += 0.105 * n; HEMI.color.b += 0.11 * n; HEMI.groundColor.r += 0.2 * n; HEMI.groundColor.g += 0.135 * n; HEMI.groundColor.b += 0.07 * n }
       // one stabilised shadow map that widens with altitude
       if (SUN.castShadow !== q.shadow > 0) SUN.castShadow = q.shadow > 0;
       if (q.shadow) {

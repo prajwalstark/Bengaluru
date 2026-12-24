@@ -1,18 +1,29 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { bindInput, endInputStep } from '../controllers/input';
+import { bindInput, endInputStep, onClick } from '../controllers/input';
 import { rig } from '../controllers/CameraController';
+import { driveGroup } from '../controllers/DriveController';
 import { flight } from '../controllers/FlightController';
+import { installModes } from '../controllers/modes';
 import { QUALITY } from '../performance/LODManager';
 import { WorldStreaming } from '../performance/WorldStreaming';
 import { params, useWorld } from '../state/worldStore';
+import { Agents } from './Agents';
+import { Avatar } from './Avatar';
 import { Buildings } from './Buildings';
 import { clock, engine, stepSystems } from './engine';
 import { Environment } from './Environment';
+import { Landmarks } from './Landmarks';
 import { initMaterials } from './materials';
+import { Rain } from './Rain';
+import { pick } from './picking';
+import { renderFrame } from './render';
+import { RouteLine } from './RouteLine';
 import { Roads } from './Roads';
+import { StreetFurniture } from './StreetFurniture';
 import { Terrain } from './Terrain';
+import { Vegetation } from './Vegetation';
 import { world } from './WorldData';
 
 function Loop() {
@@ -20,7 +31,7 @@ function Loop() {
   const quality = useWorld((s) => s.quality);
   useEffect(() => {
     engine.renderer = gl; engine.scene = scene; engine.camera = camera as THREE.PerspectiveCamera;
-    return bindInput(gl.domElement);
+    const a = bindInput(gl.domElement), b = onClick(gl.domElement, pick); return () => { a(); b() };
   }, [gl, scene, camera]);
   useEffect(() => { engine.streaming.setQuality(QUALITY[quality]) }, [quality]);
   useEffect(() => { gl.setPixelRatio(Math.min(QUALITY[quality].pixelRatio, Math.max(1, devicePixelRatio))) }, [gl, quality, size]);
@@ -33,7 +44,7 @@ function Loop() {
     rig.update(dt); endInputStep();
     engine.streaming.update(engine.camera.position, clock.t);
     stepSystems(dt);
-    gl.render(scene, camera);
+    renderFrame();
     if (boot.current && engine.streaming.chunks.size > 12) { boot.current = false; useWorld.getState().set({ ready: true }) }
   }, 1);
   return null;
@@ -44,15 +55,15 @@ export function CityScene() {
   useEffect(() => {
     const t = world.terrain;
     initMaterials('/data/satellite.jpg', [t.x0, t.z0, (t.nx - 1) * t.cell, (t.nz - 1) * t.cell]);
-    engine.streaming = new WorldStreaming(false);
+    engine.streaming = new WorldStreaming(true);
     // opening view: south-west of Brigade Gateway looking across the lake towers
     const p = params.get('cam')?.split(',').map(Number) ?? [820, 0, -1650, -0.75, -0.3, 170];
     flight.pose.pos.set(p[0], world.h(p[0], p[2]) + (p[5] || 0) + (p[1] || 0), p[2]);
-    rig.register('fly', flight);
+    const offModes = installModes();
     rig.pose.pos.copy(flight.pose.pos); rig.pose.quat.setFromEuler(new THREE.Euler(p[4], p[3], 0, 'YXZ'));
     rig.switchTo('fly', 0);
     setOk(true);
-    return () => engine.streaming.dispose();
+    return () => { offModes(); engine.streaming.dispose() };
   }, []);
   if (!ok) return null;
   return (
@@ -66,6 +77,14 @@ export function CityScene() {
       <Terrain />
       <Roads />
       <Buildings />
+      <Landmarks />
+      <Vegetation />
+      <StreetFurniture />
+      <Agents />
+      <Rain />
+      <RouteLine />
+      <Avatar />
+      <primitive object={driveGroup} />
       <Loop />
     </Canvas>
   );
