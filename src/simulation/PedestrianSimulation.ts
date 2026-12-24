@@ -15,6 +15,7 @@ export class PedestrianSimulation {
   private id = 1;
   private crossAt = new Map<number, number[]>();
   private grid = new Map<number, Ped[]>();
+  reset(seed: number) { this.rnd = mulberry(seed); this.peds = [] }
   constructor(private traffic: TrafficSimulation, private hubs: { x: number; z: number; r: number; n: number }[]) {
     const c = world.roads.crossings;
     for (let i = 0; i < c.length; i += 2) (this.crossAt.get(c[i]) ?? this.crossAt.set(c[i], []).get(c[i])!).push(c[i + 1]);

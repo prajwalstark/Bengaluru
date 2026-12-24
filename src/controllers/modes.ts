@@ -6,6 +6,7 @@ import { type Mode, type PlaceRef, useWorld } from '../state/worldStore';
 import { addSystem } from '../world/engine';
 import { U } from '../world/materials';
 import { rig } from './CameraController';
+import { drone } from '../cinematic/DroneCamera';
 import { drive } from './DriveController';
 import { earth } from './EarthController';
 import { flight } from './FlightController';
@@ -48,7 +49,7 @@ export const following = () => (rig.mode === 'drive' ? !!drive.route?.on : rig.m
 
 let acc = 0, offFor = 0;
 export function installModes() {
-  rig.register('fly', flight); rig.register('walk', walk); rig.register('drive', drive); rig.register('earth', earth);
+  rig.register('fly', flight); rig.register('walk', walk); rig.register('drive', drive); rig.register('earth', earth); rig.register('drone', drone);
   return addSystem(80, (dt) => {
     const s = S(); walk.third = s.third; drive.cockpit = s.cockpit; U.uDrape.value += ((s.satellite ? 1 : 0) - U.uDrape.value) * Math.min(1, dt * 4);
     acc += dt; if (acc < 0.2 || !s.route || (s.mode !== 'walk' && s.mode !== 'drive')) return; const step = acc; acc = 0;

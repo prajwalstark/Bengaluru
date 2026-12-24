@@ -83,7 +83,7 @@ export function wtc() {
   const curve = T.slice(5, 11);
   for (let i = 0; i + 1 < curve.length; i++) for (let t = 0; t < 1; t += 0.34) { const x = curve[i][0] + (curve[i + 1][0] - curve[i][0]) * t, z = curve[i][1] + (curve[i + 1][1] - curve[i][1]) * t; k.box('white', x, Y + 13, z, 0.45, 128 - 22, 0.9, Math.atan2(curve[i + 1][0] - curve[i][0], curve[i + 1][1] - curve[i][1]) + Math.PI / 2) }
   k.cyl('steel', 1432, top + 2, -2222, 0.35, 0.08, 16, 8); k.box('steel', 1428, top + 2, -2226, 10, 2.2, 7);
-  const a = Math.atan2(20, 58); k.sign('WORLD TRADE CENTER', 1423.5, top - 12.5, -2197.2, 4.4, a, '#ffffff', null, '700 100px Arial, sans-serif');
+  k.signAlong('WORLD TRADE CENTER', curve, 1.5, top - 12.6, 4.6, '#ffffff', '700 100px Arial, sans-serif');
   return k.build('wtc');
 }
 

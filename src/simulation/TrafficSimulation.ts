@@ -41,6 +41,8 @@ export class TrafficSimulation {
   get time() { return this.t }
   private pool: { edges: number[]; cum: number[]; x: number; z: number } | null = null;
 
+  /** start over from a known state, so a film shot always meets the same traffic */
+  reset(seed: number) { this.rnd = mulberry(seed); this.vehicles = []; this.hold.clear(); this.crossing.clear(); this.lanes.clear(); this.t = seed % 60 }
   constructor(busStops: [number, number][] = []) {
     const r = this.net.r.restrictions;
     for (let i = 0; i < r.length; i += 3) this.banned.add(`${r[i]}>${r[i + 2]}`);

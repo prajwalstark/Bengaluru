@@ -1,3 +1,10 @@
+import { exportFilm, FilmStage } from '../cinematic/VideoExporter';
+import { useFilm } from '../cinematic/filmStore';
+import { drone, film } from '../cinematic/DroneCamera';
+import { compiled } from '../cinematic/FlightPath';
+import { defaultFilm } from '../cinematic/Storyboard';
+import { stepSystems } from '../world/engine';
+import { renderFrame } from '../world/render';
 import * as modes from '../controllers/modes';
 import { walk } from '../controllers/WalkController';
 import { drive } from '../controllers/DriveController';
@@ -19,5 +26,5 @@ import { flight } from '../controllers/FlightController';
 
 /** Handle for the automated tests and the film renderer. */
 export function installDebug() {
-  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, physics, planRoute, input, search, nearby, pick, describe };
+  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, physics, planRoute, input, search, nearby, pick, describe, exportFilm, FilmStage, useFilm, drone, film, compiled, defaultFilm, film_: { stepSystems, renderFrame } };
 }

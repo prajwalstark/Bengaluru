@@ -60,16 +60,17 @@ class AgentLayer {
   }
   private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private P = new THREE.Vector3(); private S = new THREE.Vector3(1, 1, 1);
   private draw(T: TrafficSimulation, cam: THREE.Camera, agl: number) {
-    const nn = this.near.map(() => 0), nf = this.far.map(() => 0); let nb = 0; const night = U.uNight.value > 0.15;
+    const nn = this.near.map(() => 0), nf = this.far.map(() => 0); let nb = 0; const night = U.uNight.value > 0.15, hide = useWorld.getState().mode === 'drone';
     if (agl < 1300) for (const v of T.vehicles) {
-      const d = Math.hypot(v.x - cam.position.x, v.y - cam.position.y, v.z - cam.position.z), close = d < 130 && nn[v.type] < 220, m = close ? this.near[v.type] : this.far[v.type], c = close ? nn : nf; if (c[v.type] >= CAP) continue;
+      const d = Math.hypot(v.x - cam.position.x, v.y - cam.position.y, v.z - cam.position.z); if (hide && d < 6) continue; // the drone never flies through a vehicle
+      const close = d < 130 && nn[v.type] < 220, m = close ? this.near[v.type] : this.far[v.type], c = close ? nn : nf; if (c[v.type] >= CAP) continue;
       const i = c[v.type]++; this.E.set(-v.pitch, v.yaw, v.type === 4 ? 0 : 0); this.M.compose(this.P.set(v.x, v.y + 0.02, v.z), this.Q.setFromEuler(this.E), this.S.setScalar(1)); m.setMatrixAt(i, this.M); m.setColorAt(i, paintOf(v.type, v.hue));
       const a = m.geometry.attributes.iState as THREE.BufferAttribute; a.setXYZW(i, v.brake, v.signal ? -v.signal : 0, v.hue, 1);
       if (night && d < 420 && nb < 500) { const w = v.type === 4 ? 2.2 : v.type === 5 ? 4.5 : 3.6; this.M.compose(this.P.set(v.x + Math.sin(v.yaw) * 1.6, v.y + 0.12, v.z + Math.cos(v.yaw) * 1.6), this.Q, this.S.set(w, 1, 15)); this.beams.setMatrixAt(nb++, this.M) }
     }
     this.near.forEach((m, k) => flush(m, nn[k])); this.far.forEach((m, k) => flush(m, nf[k])); flush(this.beams, nb);
     const np = [0, 0]; this.S.setScalar(1);
-    for (const p of agl < 160 ? pedSim().peds : []) { if (np[p.kind] >= 700) continue; const m = this.people[p.kind], i = np[p.kind]++, k = 0.92 + p.tone * 0.13 - p.kind * 0.05; this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, 0)), this.S.setScalar(k)); m.setMatrixAt(i, this.M); (m.geometry.attributes.iAnim as THREE.BufferAttribute).setXYZ(i, p.phase, p.move, p.tone) }
+    for (const p of agl < 160 ? pedSim().peds : []) { if (np[p.kind] >= 700 || (hide && Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < 3)) continue; const m = this.people[p.kind], i = np[p.kind]++, k = 0.92 + p.tone * 0.13 - p.kind * 0.05; this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, 0)), this.S.setScalar(k)); m.setMatrixAt(i, this.M); (m.geometry.attributes.iAnim as THREE.BufferAttribute).setXYZ(i, p.phase, p.move, p.tone) }
     this.people.forEach((m, k) => flush(m, np[k]));
   }
   private G = new THREE.Color(0x2a9a4a); private Pu = new THREE.Color(0x6b2f9e);

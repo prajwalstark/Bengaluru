@@ -118,6 +118,13 @@ export class Kit {
     const s = new THREE.Mesh(new THREE.PlaneGeometry((h * w) / 140, h), mat); s.position.set(x, y, z); s.rotation.y = ry; s.userData.sign = true;
     this.signs.push(s); return this;
   }
+  /** lettering set one character at a time along a curved wall, centred on it */
+  signAlong(text: string, line: number[][], out: number, y: number, h: number, color: string, font: string) {
+    const L = line[line.length - 1][0] >= line[0][0] ? line : [...line].reverse(), seg = L.slice(1).map((p, i) => Math.hypot(p[0] - L[i][0], p[1] - L[i][1])), total = seg.reduce((a, b) => a + b, 0), g = document.createElement('canvas').getContext('2d')!; g.font = font;
+    const w = [...text].map((c) => ((g.measureText(c).width + 9) * h) / 140); let s = (total - w.reduce((a, b) => a + b, 0)) / 2;
+    [...text].forEach((c, n) => { let q = s + w[n] / 2, i = 0; s += w[n]; while (i < seg.length - 1 && q > seg[i]) q -= seg[i++]; if (c === ' ') return; const dx = (L[i + 1][0] - L[i][0]) / seg[i], dz = (L[i + 1][1] - L[i][1]) / seg[i]; this.sign(c, L[i][0] + dx * q - dz * out, y, L[i][1] + dz * q + dx * out, h, Math.atan2(-dz, dx), color, null, font) });
+    return this;
+  }
   build(name: string) {
     const g = new THREE.Group(); g.name = name;
     for (const [m, list] of this.parts) {

@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { gizmos, installEditor } from '../cinematic/FlightPathEditor';
 import { bindInput, endInputStep, onClick } from '../controllers/input';
 import { rig } from '../controllers/CameraController';
 import { driveGroup } from '../controllers/DriveController';
@@ -32,7 +33,7 @@ function Loop() {
   const quality = useWorld((s) => s.quality);
   useEffect(() => {
     engine.renderer = gl; engine.scene = scene; engine.camera = camera as THREE.PerspectiveCamera;
-    const a = bindInput(gl.domElement), b = onClick(gl.domElement, pick); return () => { a(); b() };
+    const c = installEditor(gl.domElement), a = bindInput(gl.domElement), b = onClick(gl.domElement, (x, y) => { if (rig.mode !== 'drone') pick(x, y) }); return () => { a(); b(); c() };
   }, [gl, scene, camera]);
   useEffect(() => { engine.streaming.setQuality(QUALITY[quality]) }, [quality]);
   useEffect(() => { gl.setPixelRatio(Math.min(QUALITY[quality].pixelRatio, Math.max(1, devicePixelRatio)) * frameStats.scale) }, [gl, quality, size]);
@@ -87,6 +88,7 @@ export function CityScene() {
       <RouteLine />
       <Avatar />
       <primitive object={driveGroup} />
+      <primitive object={gizmos.group} />
       <Loop />
     </Canvas>
   );
