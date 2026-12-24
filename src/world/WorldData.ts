@@ -1,7 +1,7 @@
 import { cachedFetch, setCacheVersion } from '../performance/AssetCache';
 import { setOrigin } from '../navigation/CoordinateConverter';
 import { inflate, readTwin } from '../utils/twin';
-import { sampleTerrain, type TerrainGrid } from './terrain';
+import { sampleTerrain, type TerrainGrid } from './heightField';
 
 export interface WorldMeta {
   origin: { lon: number; lat: number; mPerLon: number; mPerLat: number };

@@ -2,7 +2,7 @@
 import earcut from 'earcut';
 import { readTwin, type TwinArray } from '../utils/twin';
 import { cachedFetch, useCacheVersion } from '../performance/AssetCache';
-import { sampleTerrain, type TerrainGrid } from '../world/terrain';
+import { sampleTerrain, type TerrainGrid } from '../world/heightField';
 import { B, M } from '../world/materialsIds';
 import { BuildingMesh, GroundMesh, MarkMesh } from './meshBuilder';
 
