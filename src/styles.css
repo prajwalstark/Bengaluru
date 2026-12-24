@@ -1,0 +1,2 @@
+html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; color: #e8edf2; font: 14px/1.45 system-ui, sans-serif }
+.boot { position: absolute; inset: 0; display: grid; place-items: center }

@@ -1,0 +1,40 @@
+{
+  "name": "bengaluru-digital-twin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run.mjs",
+    "test:geo": "node tests/geo.mjs",
+    "render": "node scripts/render-video.mjs",
+    "data:fetch": "python3 scripts/data/fetch_sources.py",
+    "data:build": "python3 scripts/data/build_world.py"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@react-three/fiber": "^9.8.2",
+    "earcut": "^3.3.0",
+    "gsap": "^3.15.1",
+    "maplibre-gl": "^6.23.1",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "^1.63.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
