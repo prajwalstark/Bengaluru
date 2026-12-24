@@ -200,7 +200,8 @@ export const buildingMaterial = (uid: number) =>
       float dist = length(vW - cameraPosition), u = vUv3.x, v = vUv3.y, L = vUv3.z;
       vec2 gx = vec2(dFdx(u), dFdx(v)), gy = vec2(dFdy(u), dFdy(v));
       vec3 c; bRough = .88; bMetal = 0.; bGlow = vec3(0.);
-      vec3 paint = wallPaint(seed); float g1 = fbm(vec2(u * 1.3 + seed, v * .8) * 1.5);
+      vec3 paint = wallPaint(seed); if (H > 26.) paint = h11(seed * 3.3) < .5 ? vec3(.54, .43, .34) : vec3(.55, .51, .43); // apartment towers are cream or pale pink
+      float g1 = fbm(vec2(u * 1.3 + seed, v * .8) * 1.5);
       if (type >= 20.) {
         if (type < 20.5) { c = mix(paint, vec3(.46, .44, .41), .55) * (.72 + .4 * fbm((vW.xz + vW.y) * 2.)); }
         else if (type < 21.5) { c = vec3(.028); bRough = .5; } else if (type < 22.5) { c = vec3(.72, .72, .70) * (.8 + .3 * g1); bRough = .5; }
@@ -225,7 +226,9 @@ export const buildingMaterial = (uid: number) =>
       } else if (abs(vWN.y) > .5) {
         float s2 = h11(seed * 2.3), n = fbm(vW.xz * .9 + seed);
         vec3 sat = satAt(vW.xz);
-        c = s2 < .42 ? vec3(.27, .255, .235) : s2 < .60 ? vec3(.30, .125, .08) : s2 < .78 ? vec3(.46, .45, .43) : vec3(.20, .20, .185);
+        // bare concrete, clay tile, white and pale waterproof paint, then the turquoise, green and red sheets and coats seen from the air
+        c = s2 < .33 ? vec3(.27, .255, .235) : s2 < .47 ? vec3(.30, .125, .08) : s2 < .64 ? vec3(.46, .45, .43) : s2 < .72 ? vec3(.60, .60, .58) : s2 < .775 ? vec3(.13, .31, .35) : s2 < .81 ? vec3(.14, .27, .19) : s2 < .85 ? vec3(.36, .085, .065) : vec3(.20, .20, .185);
+        if (H > 24. && s2 > .64) c = vec3(.34, .33, .31);
         if (type == 3.) { float k = h11(seed * 5.1); c = k < .5 ? vec3(.34, .365, .38) : k < .8 ? vec3(.09, .19, .33) : vec3(.27, .18, .13); c *= .86 + .2 * smoothstep(.2, .8, abs(fract(u * 1.1) - .5) * 2.) * (1. - smoothstep(60., 200., dist)); bRough = .5; bMetal = .35; }
         else c *= .68 + .55 * n;
         c = mix(c, c * mix(.7, 1.35, clamp(dot(sat, vec3(.4)), 0., 1.)), .5);
@@ -238,6 +241,7 @@ export const buildingMaterial = (uid: number) =>
         float aw = max(fwidth(u), .012), av = max(fwidth(v), .012), r = h21(vec2(bi + seed * 13., fi * 3.1 + seed));
         float party = street < .5 ? step(.42, h21(vec2(bi * 3.7 + seed, seed * 1.9))) : 1.;
         c = paint * (type == 2. || type == 7. ? 1.05 : 1.);
+        if (H > 30. && type < 3.) c = mix(c, vec3(.50, .20, .09), step(abs(mod(bi, 7.) - 3.), .1) * .7);
         if (type == 5. || type == 6. || type == 9.) c = mix(paint, vec3(.78, .74, .64), .6);
         if (type == 3.) c = mix(vec3(.50, .49, .46), paint, .25);
         if (type == 4.) c = mix(vec3(.80, .74, .60), vec3(.74, .36, .2), step(.6, fract(u * .9)) * .5);

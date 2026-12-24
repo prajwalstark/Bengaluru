@@ -5,7 +5,7 @@ import { QUALITY } from '../performance/LODManager';
 import type { Chunk } from '../performance/WorldStreaming';
 import { useWorld } from '../state/worldStore';
 import { crowdSpots } from './Agents';
-import { paintOf, parkedModels, VEH_FAR, vehicleMaterial } from './agents/vehicles';
+import { paintOf, parkedFar, parkedModels, vehicleMaterial } from './agents/vehicles';
 import { addSystem, engine } from './engine';
 import { metroGround } from './landmarks/metro';
 import { box, busStops, cyl, paint, propMat } from './StreetFurniture';
@@ -45,8 +45,8 @@ function planter() {
   const o = [box(1.3, 0.42, 0.78, 0, 0.21, 0, 0xa8a49a), box(1.38, 0.07, 0.86, 0, 0.44, 0, 0xb9b5aa), box(1.18, 0.03, 0.66, 0, 0.48, 0, 0x3a2a1c)], g = [0x3b6a26, 0x4c7f30, 0x2f5a20, 0x5c8f3a];
   for (let i = 0; i < 9; i++) { const a = i * 2.4; o.push(paint(new THREE.IcosahedronGeometry(0.2 + (i % 3) * 0.05, 1).scale(1, 0.85, 1).translate(-0.45 + (i % 5) * 0.225, 0.64 + (i % 2) * 0.13, Math.sin(a) * 0.14), g[i % 4])) } for (let i = 0; i < 6; i++) o.push(ball(0.04, -0.5 + i * 0.2, 0.86, Math.sin(i * 3) * 0.16, i % 2 ? 0xd8486a : 0xf0c02a)); return mergeGeometries(o)!;
 }
-/** which model a kind uses: 0-4 parked vehicles, 5 and up fixed models */
-const CAR_KINDS = 3, FAR_OF = [0, 1, 2, 3, 4];
+/** which model a kind uses: parked vehicles come from vehicles.ts, the rest are fixed models */
+const CAR_KINDS = 3;
 export const PROP_MODELS = { cart: pushcart(), kiosk: pettyShop(), bench: bench(), electric: electric(), bins: bins(), planter: planter() };
 const KIND_MODEL: Record<number, keyof typeof PROP_MODELS> = { 2: 'cart', 3: 'kiosk', 4: 'bench', 5: 'electric', 6: 'bins', 8: 'planter' }, NAMES = Object.keys(PROP_MODELS) as (keyof typeof PROP_MODELS)[];
 
@@ -69,7 +69,7 @@ class StreetProps {
   group = new THREE.Group(); near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; fixed: Record<string, THREE.InstancedMesh> = {};
   constructor() {
     const car = (g: THREE.BufferGeometry) => { const m = new THREE.InstancedMesh(g, vehicleMaterial, CAP); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4)); m.setColorAt(0, new THREE.Color()); return m };
-    this.near = parkedModels().map(car); this.far = FAR_OF.map((k) => car(VEH_FAR[k].clone())); for (const n of NAMES) this.fixed[n] = new THREE.InstancedMesh(PROP_MODELS[n], propMat, CAP);
+    this.near = parkedModels().map(car); this.far = parkedFar().map(car); for (const n of NAMES) this.fixed[n] = new THREE.InstancedMesh(PROP_MODELS[n], propMat, CAP);
     for (const m of [...this.near, ...this.far, ...Object.values(this.fixed)]) { m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m) } for (const m of this.far) m.castShadow = false;
   }
   /** every fixed item of these blocks as plain matrices, for the Blender export */
@@ -86,9 +86,9 @@ class StreetProps {
     for (const c of engine.streaming.chunks.values()) {
       if (Math.max(Math.abs(cam.x - c.x), Math.abs(cam.z - c.z)) - S > R) continue;
       for (const p of propsOf(c)) {
-        const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > R) continue; const v = p.kind === 0 ? 4 : p.kind === 7 ? 3 : p.kind === 1 ? Math.floor(p.tint * 8.99) % CAR_KINDS : -1, m = v < 0 ? this.fixed[KIND_MODEL[p.kind]] : d < Math.max(45, R * 0.35) ? this.near[v] : this.far[v], i = count.get(m) ?? 0; if (i >= CAP) continue; count.set(m, i + 1);
+        const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > R) continue; const v = p.kind === 0 ? ((p.tint * 7.3) % 1 < 0.55 ? 5 : 4) : p.kind === 7 ? 3 : p.kind === 1 ? Math.floor(p.tint * 8.99) % CAR_KINDS : -1, m = v < 0 ? this.fixed[KIND_MODEL[p.kind]] : d < Math.max(30, R * 0.3) ? this.near[v] : this.far[v], i = count.get(m) ?? 0; if (i >= CAP) continue; count.set(m, i + 1);
         // two-wheelers rest on the side stand
-        m.setMatrixAt(i, this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, p.kind === 0 ? 0.14 : 0)), this.S.setScalar(1))); if (v >= 0) m.setColorAt(i, paintOf(v, (p.tint * 13.7) % 1));
+        m.setMatrixAt(i, this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, p.kind === 0 ? 0.14 : 0)), this.S.setScalar(1))); if (v >= 0) m.setColorAt(i, paintOf(Math.min(v, 4), (p.tint * 13.7) % 1));
       }
     }
     for (const m of [...this.near, ...this.far, ...Object.values(this.fixed)]) { m.count = count.get(m) ?? 0; m.visible = m.count > 0; if (!m.count) continue; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }

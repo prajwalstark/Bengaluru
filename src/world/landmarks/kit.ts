@@ -20,7 +20,9 @@ export const K = {
   plaster: surf('plaster', 'c = vec3(.66, .64, .59) * (.82 + .25 * fbm(vec2(wu, wv) * .5)); kG = c * vec3(1., .84, .6) * uNight * .10;'),
   marble: surf('marble', 'float t = fract(wv / 1.1); c = vec3(.70, .67, .60) * (.86 + .2 * fbm(vec2(wu, wv) * 1.2)); c *= 1. - .28 * smoothstep(.86, .95, t) * (1. - smoothstep(80., 260., dist)); float n = br(fract(wu / .9), .22, .78, aw) * br(t, .15, .7, av); c = mix(c, c * .72, n * .5 * (1. - smoothstep(50., 160., dist)) * step(an.y, .5)); kG = vec3(1., .78, .45) * c * uNight * .5;'),
   glass: surf('glass', curtain('vec3(.045, .085, .12)', 'vec3(.40, .41, .42)', 4, 1.5)),
-  glassGreen: surf('glassGreen', curtain('vec3(.05, .10, .10)', 'vec3(.5, .49, .46)', 3.9, 1.35)),
+  glassGreen: surf('glassGreen', curtain('mix(vec3(.010, .055, .038), vec3(.022, .115, .078), h21(vec2(floor(bi / 5.), fi) + 3.))', 'vec3(.10, .17, .135)', 3.9, 1.35)),
+  glassStation: surf('glassStation', curtain('vec3(.05, .10, .10)', 'vec3(.5, .49, .46)', 3.9, 1.35)),
+  redRoof: surf('redRoof', 'c = vec3(.40, .07, .055) * (.75 + .4 * fbm(vW.xz * .7)); kR = mix(.8, .3, uWet);'),
   hotel: surf('hotel', 'float bi = floor(wu / 3.9), fi = floor(wv / 3.3), fu = fract(wu / 3.9) * 3.9, fv = fract(wv / 3.3) * 3.3, w = br(fu, .7, 3.2, aw) * br(fv, .7, 2.75, av); c = mix(vec3(.60, .54, .45) * (.88 + .2 * fbm(vec2(wu, wv) * .4)), vec3(.03, .045, .06), w); kR = mix(.8, .1, w); kG = vec3(1., .72, .42) * w * step(1. - uNight * .5, h21(vec2(bi, fi))) * uNight * .55;'),
   concrete: surf('concrete', 'c = vec3(.36, .355, .34) * (.75 + .4 * fbm(vec2(wu, wv) * .7)); float st = smoothstep(.5, .75, vn(vec2(wu * 2., wv * .15))); c *= 1. - .25 * st;'),
   steel: surf('steel', 'c = vec3(.42, .44, .46); kR = .38; kM = .7;'),
@@ -40,6 +42,8 @@ export const K = {
     c = mix(vec3(.46, .44, .41), room, gl); c = mix(c, mix(sg, vec3(.85, .82, .74), gy), bd); kR = mix(.6, .08, gl); kG = c * mix(.12, .5, max(gl, bd));`),
   red: surf('red', 'c = vec3(.46, .035, .03) * (.9 + .15 * fbm(vec2(wu, wv))); kR = .35; kG = c * uNight * .35;'),
   white: surf('white', 'c = vec3(.70, .70, .69) * (.9 + .12 * fbm(vec2(wu, wv) * .5)); kR = .45; kG = c * uNight * .05;'),
+  yellow: surf('yellow', 'c = vec3(.72, .56, .16) * (.85 + .2 * fbm(vW.xz)); kR = .6;'),
+  helipad: surf('helipad', 'c = vec3(.07, .27, .16) * (.7 + .5 * fbm(vW.xz * .6)); kR = mix(.75, .3, uWet);'),
   orange: surf('orange', 'c = mix(vec3(.62, .22, .05), vec3(.70, .30, .09), fbm(vec2(wu, wv) * 1.4)); kR = .6; kG = c * uNight * .25;'),
   skin: surf('skin', 'c = vec3(.05, .06, .065); kR = .3;'),
   wood: surf('wood', 'c = mix(vec3(.22, .12, .06), vec3(.30, .17, .09), vn(vec2(wu * 8., wv))); kR = .7;'),
@@ -119,8 +123,8 @@ export class Kit {
     this.signs.push(s); return this;
   }
   /** lettering set one character at a time along a curved wall, centred on it */
-  signAlong(text: string, line: number[][], out: number, y: number, h: number, color: string, font: string) {
-    const L = line[line.length - 1][0] >= line[0][0] ? line : [...line].reverse(), seg = L.slice(1).map((p, i) => Math.hypot(p[0] - L[i][0], p[1] - L[i][1])), total = seg.reduce((a, b) => a + b, 0), g = document.createElement('canvas').getContext('2d')!; g.font = font;
+  signAlong(text: string, line: number[][], out: number, y: number, h: number, color: string, font: string, north = false) {
+    const L = line[line.length - 1][0] >= line[0][0] !== north ? line : [...line].reverse(), seg = L.slice(1).map((p, i) => Math.hypot(p[0] - L[i][0], p[1] - L[i][1])), total = seg.reduce((a, b) => a + b, 0), g = document.createElement('canvas').getContext('2d')!; g.font = font;
     const w = [...text].map((c) => ((g.measureText(c).width + 9) * h) / 140); let s = (total - w.reduce((a, b) => a + b, 0)) / 2;
     [...text].forEach((c, n) => { let q = s + w[n] / 2, i = 0; s += w[n]; while (i < seg.length - 1 && q > seg[i]) q -= seg[i++]; if (c === ' ') return; const dx = (L[i + 1][0] - L[i][0]) / seg[i], dz = (L[i + 1][1] - L[i][1]) / seg[i]; this.sign(c, L[i][0] + dx * q - dz * out, y, L[i][1] + dz * q + dx * out, h, Math.atan2(-dz, dx), color, null, font) });
     return this;

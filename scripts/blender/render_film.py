@@ -674,10 +674,10 @@ class Shot:
         P["color"] = P["color"].replace("vC.rgb", "vC").replace("vC.a", "vCw").replace("vC.r ", "vC.x ").replace("diffuseColor.rgb : vC", "iCol : vC")
         P["color"] = P["color"].replace("vS.w", "vSw")
         at = {"vC": ("GEOMETRY", "aCol", 3), "vCw": ("GEOMETRY", "aColW", 1), "vS": ("INSTANCER", "st", 3), "vSw": ("INSTANCER", "lit", 1), "vL": ("GEOMETRY", "aL", 3), "iCol": ("INSTANCER", "col", 3)}
-        mats = [Mat(f"vehicle part {k}", dict(P, color=P["color"].replace("float p = floor(vCw + .5);", f"float p = {k}.;")), self.mats["vehicle"], None, at).m for k in range(6)]
+        mats = [Mat(f"vehicle part {k}", dict(P, color=P["color"].replace("float p = floor(vCw + .5);", f"float p = {k}.;")), self.mats["vehicle"], None, at).m for k in range(8)]
         none = np.zeros((0, 4, 4), np.float32)
         self.veh = []
-        for k in range(9 if "veh8/position" in self.S else 7):  # 7 and 8: autos and two-wheelers parked with nobody on them
+        for k in range(sum(f"veh{k}/position" in self.S for k in range(20))):  # the last ones are parked with nobody on them
             src = self.model(f"veh{k}", mats[0], [("aCol", 4)], local=True)
             part = np.floor(self.S[f"veh{k}/aCol"].reshape(-1, 4)[::3, 3] + 0.5).astype(np.int32)
             for m in mats[1:]:
@@ -688,14 +688,11 @@ class Shot:
         P["color"] = P["color"].replace("diffuseColor.rgb;", "iCol;", 1)
         tm = Mat("train", P, self.mats["train"], None, {"vL": ("GEOMETRY", "aL", 3), "vN2": ("GEOMETRY", "aN", 3), "vE": ("INSTANCER", "end", 1), "iCol": ("INSTANCER", "col", 3)}).m
         self.train = scatter("trains", self.model("train", tm, local=True), none, {"end": np.zeros(0)}, {"col": np.zeros((0, 3))})
-        self.ped_mat = Mat("people", self.patch("people"), self.mats["people"], None, {"vP": ("GEOMETRY", "aP", 1), "vSeed": ("GEOMETRY", "aSeed", 1), "vY": ("GEOMETRY", "aY", 1)}).m
+        self.ped_mat = Mat("people", self.patch("people"), self.mats["people"], None, {"vP": ("GEOMETRY", "aP", 1), "vSeed": ("GEOMETRY", "aSeed", 1), "vQ": ("GEOMETRY", "aQ", 3)}).m
         self.people = []
-        for k in range(2):
-            p, l = self.S[f"ped{k}/position"].reshape(-1, 3), self.S[f"ped{k}/aLimb"].reshape(-1, 3)
-            # joined corners keep the figures smooth and a third of the size
-            u, first, inv = np.unique(np.round(np.hstack([p, l]), 4), axis=0, return_index=True, return_inverse=True)
-            self.people.append((p[first], l[first], inv.ravel().astype(np.int32)))
-        self.crowd = mesh("people", np.zeros((3, 3)), [0, 1, 2], [self.ped_mat], attrs={"aP": np.zeros(3), "aSeed": np.zeros(3), "aY": np.zeros(3)})
+        for k in range(sum(f"ped{k}/position" in self.S for k in range(20))):
+            self.people.append((self.S[f"ped{k}/position"].reshape(-1, 3), self.S[f"ped{k}/aLimb"].reshape(-1, 4), self.S[f"ped{k}/index"].astype(np.int32)))
+        self.crowd = mesh("people", np.zeros((3, 3)), [0, 1, 2], [self.ped_mat], attrs={"aP": np.zeros(3), "aSeed": np.zeros(3), "aQ": np.zeros((3, 3))})
         self.beam = None
         if UNIFORMS["uNight"] > 0.15:
             mat = Light("headlight beam", (1, .9, .72), "float w = mix(.35, 1., v.y), a = smoothstep(w, 0., abs(v.x)) * smoothstep(0., .12, v.y) * pow(1. - v.y, 1.5) * uNight * .5;").m
@@ -890,28 +887,73 @@ class Shot:
             fill(ob.data, swap(p.reshape(-1, 3)), (tri[None] + np.arange(n)[:, None, None] * v).ravel(), None, {k: a if full else np.tile(a, (n, 1)) for k, a in attrs.items()})
 
     def walk(self, n):
-        """poses every person for this frame, with the app's own walk cycle"""
-        k, m, a = self.D[f"{n}/ped/k"], self.D[f"{n}/ped/m"].reshape(-1, 4, 3), self.D[f"{n}/ped/a"].reshape(-1, 3)
-        P, I, at, base = [], [], {"aP": [], "aSeed": [], "aY": []}, 0
+        """poses every person for this frame. The numbers are those of POSE in src/world/agents/people.ts"""
+        k, m = self.D[f"{n}/ped/k"], self.D[f"{n}/ped/m"].reshape(-1, 4, 3)
+        a = self.D[f"{n}/ped/a"].reshape(-1, 4).astype(np.float64)
+        P, I, at, base = [], [], {"aP": [], "aSeed": [], "aQ": []}, 0
+        ss = lambda e0, e1, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - e0) / (e1 - e0), 0, 1))
+        fr = lambda x: x - np.floor(x)
+
+        def bend(q, sel, y0, an):
+            y, z = q[:, sel, 1] - y0, q[:, sel, 2]
+            c, s = np.cos(an), np.sin(an)
+            q[:, sel, 1], q[:, sel, 2] = y0 + y * c + z * s, z * c - y * s
+
         for kind, (p, l, ix) in enumerate(self.people):
             on = k == kind
             c = on.sum()
             if not c:
                 continue
-            ph, mv, tone = (a[on, j][:, None] for j in range(3))
-            y, z = np.repeat(p[None, :, 1], c, 0), np.repeat(p[None, :, 2], c, 0)
-            an = np.sin(ph) * .52 * mv * l[None, :, 1]
-            qy, limb = y - l[None, :, 2], np.abs(l[:, 1]) > .01
-            ny, nz = l[None, :, 2] + qy * np.cos(an) - z * np.sin(an), qy * np.sin(an) + z * np.cos(an)
-            sway = np.where((l[:, 0] == 4) & (p[:, 1] < 1), np.sin(ph) * .06 * mv * (1 - y), 0)
-            y, z = np.where(limb, ny, y) + np.abs(np.cos(ph)) * .03 * mv, np.where(limb, nz, z + sway)
-            v = np.stack([np.repeat(p[None, :, 0], c, 0), y, z], 2)
-            P.append((np.einsum("nij,nvi->nvj", m[on][:, :3], v) + m[on][:, None, 3]).reshape(-1, 3))
+            phase, mv, seed, tm = (a[on, j][:, None] for j in range(4))
+            q, joint, side, opt = np.repeat(p[None].astype(np.float64), c, 0), np.round(l[:, 1]).astype(int), l[:, 2], np.round(l[:, 3]).astype(int)
+            wk, run = np.minimum(mv, 1), np.clip((mv - 1) * 3, 0, 1)
+            still, amp = 1 - wk, .428 * mv
+            phone_user = fr(seed * 29.7) <= .16
+            y0, x0, z0 = p[None, :, 1], p[None, :, 0], p[None, :, 2]
+            j = joint == 1
+            sd, y = side[None, j], y0[:, j]
+            ph = phase + np.where(sd < 0, math.pi, 0)
+            hip, sw = amp * np.sin(ph), np.maximum(0, np.cos(ph + .5))
+            knee = (wk * .07 + mv * (.92 + .5 * run) * sw ** 1.6) * np.where(np.abs(sd) > 1.5, .12, 1)
+            t = ss(0, .6, sw)
+            bend(q, j, .085, (knee - hip) * (.92 + (.35 - .92) * t) * (1 - ss(.07, .12, y)))
+            bend(q, j, .5, -knee * (1 - ss(.44, .56, y)))
+            bend(q, j, .92, hip * (1 - ss(.86, 1, y)))
+            j = joint == 2
+            sd, y = side[None, j], y0[:, j]
+            ph = phase + np.where(sd < 0, math.pi, 0)
+            phone = phone_user * (sd >= .5)
+            talk = still * (fr(seed * 71.1) >= .55) * (1 - phone)
+            sh = -.36 * mv * np.sin(ph) + .04 + talk * (.28 + .16 * np.sin(tm * 1.9 + seed * 60 + sd))
+            el = .16 + wk * (.16 + .22 * np.maximum(0, -np.sin(ph))) + run * 1.1 + talk * (.95 + .35 * np.sin(tm * 2.6 + seed * 90 + sd * 2))
+            sh, el = np.where(phone > 0, .5, sh), np.where(phone > 0, 1.72, el)
+            bend(q, j, 1.14, el * (1 - ss(1.09, 1.19, y)))
+            bend(q, j, 1.4, sh * (1 - ss(1.36, 1.46, y)))
+            j = joint == 3
+            r, d = np.sin(phase) * amp, np.maximum(0, .92 - y0[:, j])
+            g = ss(-.09, .09, x0[:, j])
+            q[:, j, 2] += d * ((-r + 2 * r * g) * .4 + np.where(z0[:, j] > 0, np.abs(r), -np.abs(r)) * .6)
+            q[:, j, 0] *= 1 - .05 * wk * d
+            j = joint == 4
+            look = still * .55 * np.sin(tm * .37 + seed * 90) * ~phone_user
+            x, z = q[:, j, 0].copy(), q[:, j, 2].copy()
+            q[:, j, 0], q[:, j, 2] = x * np.cos(look) + z * np.sin(look), z * np.cos(look) - x * np.sin(look)
+            bend(q, j, 1.5, -.42 * phone_user)
+            up = ss(.95, 1.42, y0)
+            q[..., 2] -= np.where((joint != 1) & (joint != 3), q[..., 0] * .16 * wk * np.sin(phase) * up * np.where(joint == 4, .3, 1), 0)
+            q[..., 2] += np.where((joint != 1) & (joint != 3), (.035 * wk + .16 * run) * np.maximum(0, y0 - .92), 0)
+            q[..., 0] += still * .022 * np.sin(tm * .53 + seed * 40) * ss(.1, .95, y0) + .014 * wk * np.cos(phase) * ss(0, .9, y0)
+            q[..., 1] -= .83 * (1 - np.cos(amp * np.sin(phase)))
+            bun = fr(seed * 41.9) <= .5
+            for o, has in ((1, fr(seed * 37.7) <= .5), (2, fr(seed * 23.3) <= .3), (3, phone_user), (4, bun), (5, ~bun), (6, fr(seed * 61.3) <= .1)):
+                gone = (opt == o)[None] & ~has
+                q[gone] = (0, 1.2, 0)
+            P.append((np.einsum("nij,nvi->nvj", m[on][:, :3], q) + m[on][:, None, 3]).reshape(-1, 3).astype(np.float32))
             I.append((ix[None] + np.arange(c)[:, None] * len(p)).ravel() + base)
             base += c * len(p)
             at["aP"].append(np.tile(l[:, 0], c))
-            at["aSeed"].append(np.repeat(tone.ravel(), len(p)))
-            at["aY"].append(np.tile(p[:, 1], c))
+            at["aSeed"].append(np.repeat(seed.ravel().astype(np.float32), len(p)))
+            at["aQ"].append(np.tile(p, (c, 1)))
         self.crowd.data.clear_geometry()
         self.crowd.hide_render = not P
         if P:

@@ -7,9 +7,9 @@ import { TrafficSimulation } from '../simulation/TrafficSimulation';
 import { landmarkById } from '../data/landmarks';
 import { toLocal } from '../navigation/CoordinateConverter';
 import { useWorld } from '../state/worldStore';
-import { PEOPLE, peopleMaterial } from './agents/people';
+import { KINDS, PEOPLE, PEOPLE_FAR, peopleMaterial, peopleShadow, personScale } from './agents/people';
 import { trainCar, trainMaterial } from './agents/train';
-import { paintOf, VEH_FAR, VEH_NEAR, vehicleMaterial } from './agents/vehicles';
+import { modelOf, paintOf, VEH_FAR, VEH_NEAR, vehicleMaterial } from './agents/vehicles';
 import { addSystem, clock, engine } from './engine';
 import { metroSim } from './Landmarks';
 import { U } from './materials';
@@ -35,13 +35,15 @@ const CAP = 1300;
 class AgentLayer {
   group = new THREE.Group();
   near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; people: THREE.InstancedMesh[]; trains: THREE.InstancedMesh; beams: THREE.InstancedMesh;
+  /** people nearer than this many metres get faces, hands and buttons */
+  detail = 34;
   private fr = new THREE.Frustum(); private pv = new THREE.Matrix4(); private sph = new THREE.Sphere(); private acc = 0;
   constructor() {
     const mk = (g: THREE.BufferGeometry, m: THREE.Material, cap: number, attr: [string, number][], color = true) => {
       const i = new THREE.InstancedMesh(g, m, cap); i.count = 0; i.frustumCulled = false; i.castShadow = true; i.receiveShadow = true; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (const [n, s] of attr) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s).setUsage(THREE.DynamicDrawUsage)); if (color) i.setColorAt(0, new THREE.Color()); this.group.add(i); return i;
     };
-    this.near = VEH_NEAR.map((g) => mk(g, vehicleMaterial, 220, [['iState', 4]])); this.far = VEH_FAR.map((g) => mk(g, vehicleMaterial, CAP, [['iState', 4]])); this.people = PEOPLE.map((g) => mk(g, peopleMaterial, 700, [['iAnim', 3]], false)); this.trains = mk(trainCar(), trainMaterial, 40 * CARS, [['iEnd', 1]]);
+    this.near = VEH_NEAR.map((g) => mk(g, vehicleMaterial, 220, [['iState', 4]])); this.far = VEH_FAR.map((g) => mk(g, vehicleMaterial, CAP, [['iState', 4]])); this.people = [...PEOPLE, ...PEOPLE_FAR].map((g, k) => { const m = mk(g, peopleMaterial, k < KINDS ? 160 : 700, [['iAnim', 4]], false); m.customDepthMaterial = peopleShadow; return m }); this.trains = mk(trainCar(), trainMaterial, 40 * CARS, [['iEnd', 1]]);
     const bg = new THREE.PlaneGeometry(1, 1, 1, 4).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
     this.beams = mk(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec2 v; void main(){ v = vec2(position.x * 2., position.z); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float uNight; void main(){ float w = mix(.35, 1., v.y), a = smoothstep(w, 0., abs(v.x)) * smoothstep(0., .12, v.y) * pow(1. - v.y, 1.5); gl_FragColor = vec4(vec3(1., .9, .72) * a * uNight * .5, 1.); }' }), 500, [], false); this.beams.castShadow = this.beams.receiveShadow = false; this.beams.renderOrder = 5;
   }
@@ -58,21 +60,24 @@ class AgentLayer {
       T.update(h, f, s.traffic, q.vehicles, R, (x, z) => !this.vis(x, world.h(x, z) + 1, z, 5));
       const pr = agl < 160 ? 210 : 0; if (pr) pedSim().update(h, cam.position.x + dir.x * Math.min(90, reach), cam.position.z + dir.z * Math.min(90, reach), PED_DENSITY[s.traffic] * q.pedestrians, pr, agentFocus.playerPed); else { pedSim().peds.length = 0; T.crossing.clear() }
     }
-    this.draw(T, cam, agl); this.drawTrains();
+    this.detail = s.quality === 'low' ? 14 : s.quality === 'medium' ? 30 : 45; this.draw(T, cam, agl); this.drawTrains();
   }
   private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private P = new THREE.Vector3(); private S = new THREE.Vector3(1, 1, 1);
   private draw(T: TrafficSimulation, cam: THREE.Camera, agl: number) {
     const nn = this.near.map(() => 0), nf = this.far.map(() => 0); let nb = 0; const night = U.uNight.value > 0.15, hide = useWorld.getState().mode === 'drone';
     if (agl < 1300) for (const v of T.vehicles) {
       const d = Math.hypot(v.x - cam.position.x, v.y - cam.position.y, v.z - cam.position.z); if (hide && d < 6) continue; // the drone never flies through a vehicle
-      const close = d < 130 && nn[v.type] < 220, m = close ? this.near[v.type] : this.far[v.type], c = close ? nn : nf; if (c[v.type] >= CAP) continue;
-      const i = c[v.type]++; this.E.set(-v.pitch, v.yaw, v.type === 4 ? 0 : 0); this.M.compose(this.P.set(v.x, v.y + 0.02, v.z), this.Q.setFromEuler(this.E), this.S.setScalar(1)); m.setMatrixAt(i, this.M); m.setColorAt(i, paintOf(v.type, v.hue));
+      const t = modelOf(v.type, v.hue), close = d < 110 && nn[t] < 220, m = close ? this.near[t] : this.far[t], c = close ? nn : nf; if (c[t] >= CAP) continue;
+      const i = c[t]++; this.E.set(-v.pitch, v.yaw, v.type === 4 ? 0 : 0); this.M.compose(this.P.set(v.x, v.y + 0.02, v.z), this.Q.setFromEuler(this.E), this.S.setScalar(1)); m.setMatrixAt(i, this.M); m.setColorAt(i, paintOf(v.type, v.hue));
       const a = m.geometry.attributes.iState as THREE.BufferAttribute; a.setXYZW(i, v.brake, v.signal ? -v.signal : 0, v.hue, 1);
       if (night && d < 420 && nb < 500) { const w = v.type === 4 ? 2.2 : v.type === 5 ? 4.5 : 3.6; this.M.compose(this.P.set(v.x + Math.sin(v.yaw) * 1.6, v.y + 0.12, v.z + Math.cos(v.yaw) * 1.6), this.Q, this.S.set(w, 1, 15)); this.beams.setMatrixAt(nb++, this.M) }
     }
     this.near.forEach((m, k) => flush(m, nn[k])); this.far.forEach((m, k) => flush(m, nf[k])); flush(this.beams, nb);
-    const np = [0, 0]; this.S.setScalar(1);
-    for (const p of agl < 160 ? pedSim().peds : []) { if (np[p.kind] >= 700 || (hide && Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < 3)) continue; const m = this.people[p.kind], i = np[p.kind]++, k = 0.92 + p.tone * 0.13 - p.kind * 0.05; this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, 0)), this.S.setScalar(k)); m.setMatrixAt(i, this.M); (m.geometry.attributes.iAnim as THREE.BufferAttribute).setXYZ(i, p.phase, p.move, p.tone) }
+    const np = this.people.map(() => 0), R = this.detail;
+    for (const p of agl < 160 ? pedSim().peds : []) {
+      const d = Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z); if (hide && d < 3) continue; const j = d < R && np[p.kind] < 160 ? p.kind : p.kind + KINDS; if (np[j] >= 700) continue;
+      const m = this.people[j], i = np[j]++, k = personScale(p.kind, p.tone); this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, 0)), this.S.setScalar(k)); m.setMatrixAt(i, this.M); (m.geometry.attributes.iAnim as THREE.BufferAttribute).setXYZW(i, p.phase, p.move, p.tone, clock.t);
+    }
     this.people.forEach((m, k) => flush(m, np[k]));
   }
   private G = new THREE.Color(0x2a9a4a); private Pu = new THREE.Color(0x6b2f9e);

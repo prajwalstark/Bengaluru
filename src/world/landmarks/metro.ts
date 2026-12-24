@@ -56,7 +56,7 @@ function station(k: Kit, sim: MetroSimulation, a: Line, b: Line | undefined, s: 
   const p = sim.at(a, s), q = b ? sim.nearest(b, p.x, p.z) : { x: p.x, z: p.z }, cx = (p.x + q.x) / 2, cz = (p.z + q.z) / 2, ry = Math.atan2(p.dx, p.dz), Y = p.y - 1.05, len = 136;
   const at = (across: number, along: number): P2 => [cx + p.dz * across + p.dx * along, cz - p.dx * across + p.dz * along];
   const box = (m: Parameters<Kit['box']>[0], ac: number, al: number, y: number, w: number, h: number, d: number) => { const c = at(ac, al); k.box(m, c[0], y, c[1], w, h, d, ry) };
-  const band = a.id === 'purple' ? 'white' : 'glassGreen';
+  const band = a.id === 'purple' ? 'white' : 'glassStation';
   for (let al = -64; al <= 64; al += 8) metroGround.push({ x: at(0, al)[0], z: at(0, al)[1], r: 14 });
   for (const o of [-1, 1]) {
     box('paving', o * 6.4, 0, Y - 0.2, 4.6, 1.25, len); box('concrete', o * 6.4, 0, Y - 1.4, 4.7, 1.2, len);

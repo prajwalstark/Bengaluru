@@ -69,21 +69,43 @@ export function orion() {
   return k.build('orion');
 }
 
+/** the part of a polyline between two distances, pushed out sideways (positive = left of the direction of travel) */
+function along(line: P2[], s0: number, s1: number, out = 0): P2[] {
+  const r: P2[] = []; let d = 0;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i], line[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), f = Math.max(s0 - d, 0), t = Math.min(s1 - d, L), u = (b[0] - a[0]) / L, w = (b[1] - a[1]) / L;
+    if (f < t) { const p = (q: number): P2 => [a[0] + u * q - w * out, a[1] + w * q + u * out]; if (!r.length) r.push(p(f)); r.push(p(t)) } d += L;
+  }
+  return r;
+}
+/** a strip following a curved face, `deep` metres thick */
+const strip = (k: Kit, m: Parameters<Kit['box']>[0], line: P2[], s0: number, s1: number, out: number, deep: number, y0: number, y1: number) => { const f = along(line, s0, s1, out), g = along(line, s0, s1, out + deep); k.extrude(m, [...f, ...g.reverse()], y0, y1, m); k.slab(m, [...f, ...g], y0, [], true) };
+
+/** Curved green glass tower. The framed opening on the lake side, the helipad, roof plant and the sign on the north side follow drone footage of the building. */
 export function wtc() {
-  const k = new Kit(), { lo, y: Y } = groundOf(WTC), top = Y + 128;
+  const k = new Kit(), { lo, y: Y } = groundOf(WTC), top = Y + 124;
   k.walls('concrete', WTC, lo - 0.5, Y + 0.6);
   k.extrude('white', inset(WTC, -1.2), Y + 0.6, Y + 13); k.walls('glass', inset(WTC, -1.3), Y + 1.4, Y + 11.5);
-  const T = inset(WTC, 2.2);
-  k.extrude('glassGreen', T, Y + 13, top - 9);
-  // stepped crown
-  const c1 = inset(WTC, 5), c2 = inset(WTC, 9.5); k.extrude('glassGreen', c1, top - 9, top - 3); k.extrude('white', c2, top - 3, top + 2);
-  k.walls('white', inset(WTC, 1.7), top - 9.6, top - 7.6); k.wallsIn('white', inset(WTC, 2.1), top - 9.6, top - 7.6);
-  for (const h of [44, 78]) k.walls('white', inset(WTC, 1.8), Y + h, Y + h + 1.6);
-  // vertical fins on the lake-facing curve
-  const curve = T.slice(5, 11);
-  for (let i = 0; i + 1 < curve.length; i++) for (let t = 0; t < 1; t += 0.34) { const x = curve[i][0] + (curve[i + 1][0] - curve[i][0]) * t, z = curve[i][1] + (curve[i + 1][1] - curve[i][1]) * t; k.box('white', x, Y + 13, z, 0.45, 128 - 22, 0.9, Math.atan2(curve[i + 1][0] - curve[i][0], curve[i + 1][1] - curve[i][1]) + Math.PI / 2) }
-  k.cyl('steel', 1432, top + 2, -2222, 0.35, 0.08, 16, 8); k.box('steel', 1428, top + 2, -2226, 10, 2.2, 7);
-  k.signAlong('WORLD TRADE CENTER', curve, 1.5, top - 12.6, 4.6, '#ffffff', '700 100px Arial, sans-serif');
+  const T = inset(WTC, 2.2), lake = T.slice(4, 11), north = T.slice(13).concat([T[0]]);
+  k.extrude('glassGreen', T, Y + 13, top - 9.5);
+  // open floor under the roof band, with columns
+  k.walls('glass', inset(WTC, 5.5), top - 9.5, top - 5.6); for (const line of [lake, north]) for (let s = 3; s < 115; s += 6.5) { const q = along(line, s, s + 0.1, -1.2)[0]; if (q) k.box('white', q[0], top - 9.5, q[1], 0.5, 3.9, 0.5) }
+  k.slab('white', inset(WTC, 1.2), top - 5.6, [], true); k.walls('steel', inset(WTC, 1.2), top - 5.6, top); k.walls('white', inset(WTC, 0.9), top - 0.2, top + 1); k.wallsIn('white', inset(WTC, 1.7), top - 1.6, top + 1); k.slab('white', inset(WTC, 0.9), top + 1, [inset(WTC, 1.7)]);
+  k.slab('roofDeck', inset(WTC, 1.3), top - 1.6);
+  // framed openings on the lake side: a tall one left of the middle and a low one at the foot
+  for (const [a, b, y0, y1] of [[28, 55, 44, 96], [60, 88, 13, 31]] as const) {
+    strip(k, 'glass', lake, a, b, 0.05, 0.25, Y + y0, Y + y1); for (let y = y0 + 3.9; y < y1 - 1; y += 3.9) strip(k, 'white', lake, a + 1, b - 1, 0.3, 0.5, Y + y, Y + y + 0.35);
+    strip(k, 'white', lake, a, b, 0, 1.8, Y + y1, Y + y1 + 1.8); strip(k, 'white', lake, a, b, 0, 1.8, Y + y0 - 1.8, Y + y0); strip(k, 'white', lake, a, a + 1.6, 0, 1.8, Y + y0, Y + y1); strip(k, 'white', lake, b - 1.6, b, 0, 1.8, Y + y0, Y + y1);
+  }
+  // helipad on its drum, then the plant: chillers, tanks, a stair house and pipes
+  const hx = 1419, hz = -2227, hy = top + 2.4; k.cyl('white', hx, top - 1.6, hz, 7.5, 7.5, 3.2, 40); k.cyl('white', hx, hy - 0.8, hz, 12.4, 12.4, 0.8, 56); k.cyl('helipad', hx, hy, hz, 12, 12, 0.06, 56);
+  k.cyl('yellow', hx, hy + 0.03, hz, 10.6, 10.6, 0.05, 56); k.cyl('helipad', hx, hy + 0.04, hz, 10, 10, 0.06, 56);
+  for (const o of [-2.6, 2.6]) k.box('orange', hx + o * 0.94, hy + 0.06, hz + o * 0.34, 1.5, 0.06, 8.4, -0.35); k.box('orange', hx, hy + 0.06, hz, 3.8, 0.06, 1.5, -0.35);
+  k.box('white', 1446, top - 1.6, -2216, 14, 4.6, 9, 0.35); k.box('concrete', 1460, top - 1.6, -2209, 8, 5.4, 6, 0.4);
+  for (let i = 0; i < 4; i++) { const x = 1440 + i * 6.2, z = -2233 + i * 2.5; k.box('steel', x, top - 1.6, z, 4.6, 2.5, 3.2, 0.35); k.cyl('steel', x, top + 0.9, z, 1.1, 1.1, 0.5) }
+  for (const [x, z] of [[1398, -2238], [1402, -2215]]) k.box('steel', x, top - 1.6, z, 4, 2.2, 4); k.cyl('white', 1455, top + 3.8, -2210, 1.6, 1.6, 2.4); k.box('red', 1436, top - 1.4, -2224, 9, 0.35, 0.35, 0.35);
+  k.cyl('steel', 1461, top + 3.8, -2208, 0.3, 0.08, 14, 8);
+  k.signAlong('WORLD TRADE CENTER', north, 1.35, top - 2.9, 4.4, '#ffffff', '700 100px Arial, sans-serif', true);
   return k.build('wtc');
 }
 
@@ -116,7 +138,7 @@ export function iskcon() {
   const lo = Math.min(...[...hall, ...link].map(([x, z]) => world.h(x, z))), hi = Math.max(...[...hall, ...link].map(([x, z]) => world.h(x, z))), Y = hi + 0.4;
   // terraced plinth lifts the shrine above Hare Krishna Hill
   k.extrude('sandstone', inset(hall, -2.6), lo - 1, Y + 1.4, 'paving'); k.extrude('marble', inset(hall, -1.2), Y + 1.4, Y + 4, 'paving'); k.extrude('marble', link, lo - 1, Y + 11, 'roofDeck');
-  k.extrude('marble', hall, Y + 4, Y + 15); k.walls('glass', inset(link, -0.15), Y + 3, Y + 9.5);
+  k.extrude('marble', hall, Y + 4, Y + 15, 'redRoof'); k.walls('glass', inset(link, -0.15), Y + 3, Y + 9.5);
   // glass-walled assembly hall between the towers
   k.vault('glass', cx, Y + 11, N, 15, 82, Math.PI / 2, 0.62); for (let z = N - 38; z <= N + 38; z += 9.5) k.arch('white', cx, Y + 11.05, z, 15.1, 0.3, -Math.PI / 2, 0.62);
   // four corner gopurams around the central vimana

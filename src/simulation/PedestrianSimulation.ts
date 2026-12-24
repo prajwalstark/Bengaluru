@@ -1,5 +1,6 @@
 import { roadNet, type EdgePoint } from '../navigation/RoadNet';
 import { mulberry } from '../utils/math';
+import { KIND_MIX, personScale } from '../world/agents/people';
 import { world } from '../world/WorldData';
 import type { TrafficSimulation } from './TrafficSimulation';
 
@@ -27,7 +28,8 @@ export class PedestrianSimulation {
 
   private spawn(cx: number, cz: number, R: number, edges: number[]) {
     const r = this.rnd, near = this.hubs.map((h, i) => [h, i] as const).filter(([h]) => Math.hypot(h.x - cx, h.z - cz) < R);
-    const kind = r() < 0.42 ? 1 : 0, base = { id: this.id++, kind, tone: r(), v: 1.05 + r() * 0.5, x: 0, y: 0, z: 0, yaw: r() * 6.28, phase: r() * 6.28, cross: 0, pause: 0, nudge: 0, move: 1 };
+    let pick = r(), kind = 0; while (kind < KIND_MIX.length - 1 && pick > KIND_MIX[kind]) pick -= KIND_MIX[kind++];
+    const base = { id: this.id++, kind, tone: r(), v: 1.05 + r() * 0.5, x: 0, y: 0, z: 0, yaw: r() * 6.28, phase: r() * 6.28, cross: 0, pause: 0, nudge: 0, move: 1 };
     if (near.length && r() < 0.42) {
       const [h, i] = near[Math.floor(r() * near.length)]; if (this.peds.filter((p) => p.hub === i).length >= h.n) return;
       const a = r() * 6.28, d = Math.sqrt(r()) * h.r, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (world.obstacle(x, z) > 2) return;
@@ -77,7 +79,7 @@ export class PedestrianSimulation {
       p.nudge += ((push && (p.id & 1) ? 0.5 : 0) - p.nudge) * Math.min(1, dt * 2);
       const mx = p.x - ox, mz = p.z - oz, sp = Math.hypot(mx, mz) / Math.max(dt, 1e-3); p.move += (Math.min(1, sp / 1.1) - p.move) * Math.min(1, dt * 8);
       if (sp > 0.25) { const yaw = Math.atan2(mx, mz); let d = yaw - p.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; p.yaw += d * Math.min(1, dt * 7) }
-      p.phase += Math.min(sp, 2) * dt * 4.4;
+      p.phase += (Math.min(sp, 2) * dt * 4.4) / personScale(p.kind, p.tone);
     }
   }
   private clear(e: number, c: number) { const L = this.net.len(e); for (const v of this.traffic.vehicles) if (v.e === e && !v.turn) { const g = (v.fwd ? c : L - c) - v.s; if (g > -4 && g < v.v * 2.2 + 3) return false } return true }
@@ -91,7 +93,11 @@ export class PedestrianSimulation {
     p.e = best; p.fwd = bf; p.side = bs; p.s = Math.min(3, net.len(best) / 2);
   }
   private mill(p: Ped, dt: number) {
-    const h = this.hubs[p.hub]; if (p.pause > 0) { p.pause -= dt; return }
+    const h = this.hubs[p.hub]; if (p.pause > 0) {
+      // people who stop beside someone turn to face them
+      p.pause -= dt; let near: Ped | null = null, best = 2.2; for (const o of this.peds) if (o !== p && o.hub === p.hub && o.pause > 0) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < best) { best = d; near = o } }
+      if (near) { let d = Math.atan2(near.x - p.x, near.z - p.z) - p.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; p.yaw += d * Math.min(1, dt * 2.5) } return
+    }
     const dx = p.hx - p.x, dz = p.hz - p.z, d = Math.hypot(dx, dz);
     if (d < 0.4) { const r = this.rnd; for (let i = 0; i < 6; i++) { const a = r() * 6.28, q = Math.sqrt(r()) * h.r, x = h.x + Math.cos(a) * q, z = h.z + Math.sin(a) * q; if (world.obstacle(x, z) <= 2 && world.obstacle((x + p.x) / 2, (z + p.z) / 2) <= 2) { p.hx = x; p.hz = z; break } } p.pause = r() < 0.55 ? 2 + r() * 9 : 0; return }
     p.x += (dx / d) * p.v * 0.8 * dt; p.z += (dz / d) * p.v * 0.8 * dt; p.y = world.h(p.x, p.z) + 0.15;
