@@ -50,6 +50,10 @@ vec3 satAt(vec2 xz){ return texture2D(uSat, vec2((xz.x - uSatRect.x) * uSatRect.
 `;
 
 type Patch = { vertexHead: string; vertexMain: string; fragHead: string; color: string; rough?: string; normal?: string; emissive?: string };
+/** opposite normals can cancel out on a sliver triangle; normalising zero gives NaN, which bloom would spread over the whole picture */
+const SAFE_NORMAL = 'if (!(dot(normal, normal) > .25)) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);';
+// the same protection for every stock material, whatever the cause
+THREE.ShaderChunk.opaque_fragment = 'if (!(dot(abs(outgoingLight), vec3(1.)) < 1e5)) outgoingLight = vec3(0.);\n' + THREE.ShaderChunk.opaque_fragment;
 /** Inject surface code into the stock PBR material so shadows, fog and image-based light keep working. */
 export function patchStandard(mat: THREE.MeshStandardMaterial, key: string, p: Patch, extra: Record<string, THREE.IUniform> = {}) {
   mat.onBeforeCompile = (s) => {
@@ -61,7 +65,7 @@ export function patchStandard(mat: THREE.MeshStandardMaterial, key: string, p: P
       .replace('#include <common>', `#include <common>\n${COMMON}\n${p.fragHead}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${p.color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough ?? ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal ?? ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SAFE_NORMAL}\n${p.normal ?? ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${p.emissive ?? ''}`);
   };
   mat.customProgramCacheKey = () => key;
