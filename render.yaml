@@ -1,0 +1,22 @@
+# Render Blueprint: a plain static site, rebuilt on every push to the linked branch.
+services:
+  - type: web
+    name: west-bengaluru-3d
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+    # changes that never reach the site do not need a new build
+    buildFilter:
+      ignoredPaths:
+        - README.md
+        - docs/**
+        - tests/**
+        - scripts/blender/**
+    headers:
+      # built files carry a hash in their name, so browsers can keep them
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

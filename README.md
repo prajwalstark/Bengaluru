@@ -73,6 +73,14 @@ It uses full ray tracing (Cycles, 24 samples), about 6 to 17 seconds per 1080p f
 
 Options: `--engine eevee` for the faster, less accurate engine, `--samples 64`, `--shots 4,7`, `--film my-film.json`, `--reuse` to skip the export. Allow 5 GB of disk space for the scene files, plus the frames. Two limits: falling rain is not drawn, and the live app itself still runs on Three.js, since Blender cannot run in a browser.
 
+## Putting it online
+
+The build is a plain static site of about 40 MB, with no server, database or keys. `render.yaml` describes it for [Render](https://render.com):
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/prajwalstark/Bengaluru)
+
+Render then rebuilds the site on every push. Any other static host works too: run `npm run build` and publish the `dist` folder at the root of a domain.
+
 ## Tests
 
 ```bash
