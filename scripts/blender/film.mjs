@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Renders the film with Blender: exports the scene from the app, renders every frame, then adds titles and sound.
-//   npm run blender -- [--size 1080p|4k|WxH] [--engine eevee|cycles] [--samples n] [--shots 1,4] [--film film.json]
+//   npm run blender -- [--size 1080p|4k|WxH] [--engine cycles|eevee] [--samples n] [--shots 1,4] [--film film.json]
 //                      [--device GPU|CPU] [--out name.mp4] [--blender path] [--reuse] [--assemble]
 // Finished frames are kept, so the same command carries on after an interruption. --reuse skips the export, --assemble only joins frames.
 import { spawn, spawnSync } from 'node:child_process';
@@ -9,11 +9,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values: o } = parseArgs({ options: { size: { type: 'string', default: '1080p' }, engine: { type: 'string', default: 'eevee' }, samples: { type: 'string' }, shots: { type: 'string' }, film: { type: 'string' }, device: { type: 'string', default: 'GPU' }, out: { type: 'string' }, blender: { type: 'string' }, data: { type: 'string', default: 'output/blender' }, reuse: { type: 'boolean' }, assemble: { type: 'boolean' }, help: { type: 'boolean' } } });
+const { values: o } = parseArgs({ options: { size: { type: 'string', default: '1080p' }, engine: { type: 'string', default: 'cycles' }, samples: { type: 'string' }, shots: { type: 'string' }, film: { type: 'string' }, device: { type: 'string', default: 'GPU' }, out: { type: 'string' }, blender: { type: 'string' }, data: { type: 'string', default: 'output/blender' }, reuse: { type: 'boolean' }, assemble: { type: 'boolean' }, help: { type: 'boolean' } } });
 if (o.help) { console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 5).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0) }
 const die = (m) => { console.error(m); process.exit(1) }, root = resolve(import.meta.dirname, '../..'), data = resolve(root, o.data); process.chdir(root);
 const [w, h] = { '1080p': [1920, 1080], '4k': [3840, 2160] }[o.size.toLowerCase()] ?? o.size.split('x').map(Number); if (!(w >= 64 && h >= 64) || w % 2 || h % 2) die('--size must be 1080p, 4k or an even WIDTHxHEIGHT');
-const samples = o.samples ?? (o.engine === 'cycles' ? '48' : '32'), titles = resolve(data, 'titles');
+const samples = o.samples ?? (o.engine === 'cycles' ? '24' : '32'), titles = resolve(data, 'titles');
 const blender = o.blender ?? process.env.BLENDER ?? ['/Applications/Blender.app/Contents/MacOS/Blender', 'blender'].find((b) => spawnSync(b, ['--version']).status === 0); if (!o.assemble && !blender) die('Blender was not found. Install it or give its path with --blender.');
 if (spawnSync('ffmpeg', ['-version']).status !== 0) die('FFmpeg was not found. Install it and try again.');
 const run = (cmd, args) => new Promise((ok, no) => { const p = spawn(cmd, args, { stdio: 'inherit' }); for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => p.kill(s)); p.on('exit', (c) => (c === 0 ? ok() : no(new Error(`${cmd.split('/').pop()} stopped with code ${c}`)))); p.on('error', no) });
@@ -23,7 +23,9 @@ const folder = () => { const f = JSON.parse(readFileSync(resolve(data, 'film.jso
 try {
   if (!o.assemble) {
     if (!o.reuse) await run(process.execPath, ['scripts/blender/export.mjs', '--out', data, '--titles', `${w}x${h}`, ...(o.shots ? ['--shots', o.shots] : []), ...(o.film ? ['--film', o.film] : [])]);
-    await run(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '-P', 'scripts/blender/render_film.py', '--', '--data', data, '--out', folder(), '--size', `${w}x${h}`, '--engine', o.engine, '--samples', samples, '--device', o.device, ...(o.shots ? ['--shots', o.shots] : [])]);
+    // a Mac left alone would fall asleep half way through; closing the lid still puts it to sleep
+    const awake = process.platform === 'darwin' ? ['caffeinate', '-i'] : [], [cmd, ...pre] = [...awake, blender];
+    await run(cmd, [...pre, '-b', '--factory-startup', '--python-exit-code', '1', '-P', 'scripts/blender/render_film.py', '--', '--data', data, '--out', folder(), '--size', `${w}x${h}`, '--engine', o.engine, '--samples', samples, '--device', o.device, ...(o.shots ? ['--shots', o.shots] : [])]);
   }
   const film = JSON.parse(readFileSync(resolve(data, 'film.json'), 'utf8')), fps = 30, frames = folder(); let t = 0; const span = film.shots.map((s) => { const a = Math.round(t * fps); t += s.duration; return [a, Math.round(t * fps)] });
   const want = (o.shots ? o.shots.split(',').map((n) => span[n - 1]) : span).flatMap(([a, b]) => Array.from({ length: b - a }, (_, i) => a + i)), name = (n) => String(n).padStart(5, '0') + '.png';

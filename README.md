@@ -55,7 +55,9 @@ npm run blender -- --size 1080p
 
 The app writes out each shot (buildings, streets, trees, and every vehicle, train and person for every frame), Blender rebuilds it, and FFmpeg adds the titles and soundtrack. The app's own surface shaders are translated into Blender materials, so windows, shop fronts, signs and road paint match. Run the same command again after an interruption and it carries on.
 
-Options: `--engine cycles` for full ray tracing (slower), `--samples 64`, `--shots 4,7`, `--film my-film.json`, `--reuse` to skip the export. Allow 5 GB of disk space for the scene files, plus the frames. Two limits: falling rain is not drawn, and the live app itself still runs on Three.js, since Blender cannot run in a browser.
+It uses full ray tracing (Cycles, 24 samples), about 8 to 16 seconds per 1080p frame on a MacBook Air. On a Mac it keeps the computer awake, but closing the lid still pauses it.
+
+Options: `--engine eevee` for the faster, less accurate engine, `--samples 64`, `--shots 4,7`, `--film my-film.json`, `--reuse` to skip the export. Allow 5 GB of disk space for the scene files, plus the frames. Two limits: falling rain is not drawn, and the live app itself still runs on Three.js, since Blender cannot run in a browser.
 
 ## Tests
 

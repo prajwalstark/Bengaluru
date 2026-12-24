@@ -33,6 +33,8 @@ ap.add_argument("--engine", default="eevee", choices=["eevee", "cycles"])
 ap.add_argument("--device", default="GPU", choices=["GPU", "CPU"])
 ap.add_argument("--sky", type=float, help="strength of the light from the sky, chosen from the sun's height when left out")
 ap.add_argument("--exposure", type=float)
+ap.add_argument("--leafy", type=float, default=420, help="trees nearer than this many metres get individual leaves")
+ap.add_argument("--trace", type=int, default=1, help="0 turns off screen tracing in EEVEE")
 ap.add_argument("--save", action="store_true", help="also write the scene as a .blend file")
 ap.add_argument("--only", help="build only these parts, for tests")
 A = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -136,7 +138,7 @@ class Mat:
             e = {k: num(v) for k, v in UNIFORMS.items() if not isinstance(v, (list, tuple))}
             e.update(uSatRect=V(4, [float(x) for x in UNIFORMS["uSatRect"]]), uDrape=num(0), uReflOn=num(0), uDist=V(1, [dist]), uPick=V(2, [-1.0, -1.0]), uUid=num(0),
                      uTime=V(1, [self.scene("uTime")]), vW=V(3, [xyz.outputs[0], xyz.outputs[2], N.s("*", xyz.outputs[1], -1.0)]), **out)
-            if "vWN" in patch["fragHead"] and "vWN" not in (env or {}):
+            if "vWN" in patch["fragHead"] and "vWN" not in {**(env or {}), **(attrs or {})}:
                 nz = N.new("ShaderNodeSeparateXYZ")
                 N.link(geo.outputs["True Normal"], nz.inputs[0])
                 e["vWN"] = V(3, [nz.outputs[0], nz.outputs[2], N.s("*", nz.outputs[1], -1.0)])
@@ -522,7 +524,7 @@ class Shot:
             src = src.replace("float shop = shopw * mainR *", "float shop = 0. *")
         if w in (2, 4):
             src = src.replace("float glassy = type == 7. ? step(9., H) : (type == 2. && H > 14. && h11(seed * 7.7) > .45) ? 1. : 0.;", "float glassy = 0.;")
-        P["color"] = src.replace("float type = floor(vD.x + .5), seed = floor(vD.y + .5), fl = floor(vD.z + .5), H = floor(vInfo.y + .5) * .1;", f"float type = {t}., seed = bD.x, fl = floor(bD.y + .5), H = bD.z * .1;")
+        P["color"] = src.replace("float type = floor(vD.x + .5), seed = floor(vD.y + .5), fl = floor(vD.z + .5), H = floor(vInfo.y + .5) * .1;", f"float type = {t}., seed = floor(bD.x + .5), fl = floor(bD.y + .5), H = floor(bD.z + .5) * .1;")
         assert P["color"] != src
         fold = {"vWN": fold["vWN"], "vInfo": V(2, [0.0, 0.0])}
         return Mat(f"building {t}.{w}", P, self.mats["building"], fold, {"vUv3": ("GEOMETRY", "bU", 3), "bD": ("GEOMETRY", "bD", 3)}).m
@@ -549,10 +551,10 @@ class Shot:
         for i, l in enumerate(self.meta["landmarks"]):
             b = self.mats[l["mat"]]
             if l["mat"] not in made:
-                made[l["mat"]] = Mat(l["mat"], b.get("patch"), b).m
+                made[l["mat"]] = Mat(l["mat"], b.get("patch"), b, None, {"vWN": ("GEOMETRY", "lN", 3)}).m
             p = S[f"lm{i}/position"].reshape(-1, 3)
             ix = S[f"lm{i}/index"] if l["index"] else np.arange(len(p), dtype=np.int32)
-            mesh(f"landmark {i}", swap(p), ix, [made[l["mat"]]], normals=swap(S[f"lm{i}/normal"]), uv=S[f"lm{i}/uv"].reshape(-1, 2) if l["uv"] else None, shadow=not b.get("transparent"))
+            mesh(f"landmark {i}", swap(p), ix, [made[l["mat"]]], attrs={"lN": S[f"lm{i}/normal"].reshape(-1, 3)}, normals=swap(S[f"lm{i}/normal"]), uv=S[f"lm{i}/uv"].reshape(-1, 2) if l["uv"] else None, shadow=not b.get("transparent"))
 
     def model(self, name, mat, attrs=(), local=False):
         S, p = self.S, self.S[f"{name}/position"].reshape(-1, 3)
@@ -577,7 +579,7 @@ class Shot:
         common = {"vH": ("GEOMETRY", "aH", 1), "vTint": ("INSTANCER", "tint", 1)}
         near = {part: self.leafy(part, common) for part in (0, 1, 2)}
         far = {part: Mat(f"tree far {part}", self.patch("treeF"), self.mats["treeF"], {"vLeaf": float(part), "vUvT": V(2, [0.0, 0.0])}, common).m for part in (0, 1)}
-        tiers = (("tree", 0, 420, near), ("treeM", 420, 1500, far), ("treeF", 1500, 1e9, far))
+        tiers = (("tree", 0, A.leafy, near), ("treeM", A.leafy, 1500, far), ("treeF", 1500, 1e9, far))
         for name, a, b, mats in tiers:
             for k in range(4):
                 on = (T[:, 6] == k) & (dist >= a) & (dist < b)
@@ -791,7 +793,7 @@ class Shot:
             r.engine = "BLENDER_EEVEE"
             e = sc.eevee
             e.taa_render_samples = A.samples
-            e.use_raytracing = True
+            e.use_raytracing = bool(A.trace)
             e.ray_tracing_method = "SCREEN"
             e.ray_tracing_options.resolution_scale = "2"
             e.use_fast_gi = True
