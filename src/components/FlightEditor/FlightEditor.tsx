@@ -1,6 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { buildMove, makeShot, MOVES } from '../../cinematic/CameraAnimations';
 import { EASES, type Focus, type Join, type Look, type MoveKind, type Shot } from '../../cinematic/FlightPath';
+import { TOURS } from '../../cinematic/Storyboard';
 import { useFilm } from '../../cinematic/filmStore';
 import { rig } from '../../controllers/CameraController';
 import { landmarkRefs } from '../../controllers/modes';
@@ -65,7 +66,7 @@ export function FlightEditor() {
   return (
     <section className="glass panel right editor" aria-label="Flight editor">
       <header><div className="seg tabs" role="tablist"><button role="tab" aria-selected={panel === 'shot'} disabled={busy} className={panel === 'shot' ? 'on' : ''} onClick={() => set({ panel: 'shot' })}>Shot</button><button role="tab" aria-selected={panel === 'export'} className={panel === 'export' ? 'on' : ''} onClick={() => set({ panel: 'export' })}>Export</button></div>{!busy && <Ic n="close" t="Close editor" act={() => setShut(true)} />}</header>
-      {panel === 'export' || busy ? <ExportPanel /> : <><ShotEditor /><div className="btns files"><button className="btn" onClick={save}><Icon n="save" s={16} />Save path</button><button className="btn" onClick={() => file.current?.click()}><Icon n="upload" s={16} />Load path</button><button className="btn" onClick={reset}>Original film</button><input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = '' }} /></div></>}
+      {panel === 'export' || busy ? <ExportPanel /> : <><ShotEditor /><div className="btns files"><button className="btn" onClick={save}><Icon n="save" s={16} />Save path</button><button className="btn" onClick={() => file.current?.click()}><Icon n="upload" s={16} />Load path</button><label className="pick line"><small>Start from</small><select value="" onChange={(e) => { const t = TOURS.find((q) => q[0] === e.target.value); if (t) reset(t[2]()) }}><option value="">Choose a route</option>{TOURS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label><input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = '' }} /></div></>}
     </section>
   );
 }

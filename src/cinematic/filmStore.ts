@@ -9,7 +9,7 @@ interface S {
   film: Film | null; t: number; playing: boolean; rate: number; shot: number; point: number; view: 'camera' | 'edit'; exporting: ExportStatus; soloShot: boolean; panel: 'shot' | 'export'; past: Film[];
   set(p: Partial<S>): void; ensure(): Film; change(f: Film): void; undo(): void;
   editShot(i: number, p: Partial<Shot>): void; editPoint(i: number, j: number, p: Partial<Waypoint>): void; addPoint(i: number, after: number, at?: Partial<Waypoint>): void; removePoint(i: number, j: number): void;
-  addShot(kind: MoveKind, s: Shot): void; removeShot(i: number): void; moveShot(i: number, by: number): void; copyShot(i: number): void; load(text: string): void; reset(): void;
+  addShot(kind: MoveKind, s: Shot): void; removeShot(i: number): void; moveShot(i: number, by: number): void; copyShot(i: number): void; load(text: string): void; reset(f?: Film): void;
 }
 const KEY = 'bengaluru-film', clampT = (f: Film, t: number) => Math.min(Math.max(0, t), filmLength(f));
 let lastEdit = 0, saver = 0;
@@ -32,7 +32,7 @@ export const useFilm = create<S>((set, get) => {
     removeShot(i) { if ((get().film?.shots.length ?? 0) <= 1) return; shots((s) => s.filter((_, k) => k !== i)); const f = get().film!, k = Math.min(i, f.shots.length - 1); set({ shot: k, point: -1, t: shotStart(f, k) }) },
     moveShot(i, by) { const j = i + by, n = get().film?.shots.length ?? 0; if (j < 0 || j >= n) return; shots((s) => { const [x] = s.splice(i, 1); s.splice(j, 0, x); return s }); set({ shot: j, t: shotStart(get().film!, j) }) },
     copyShot(i) { shots((s) => { s.splice(i + 1, 0, { ...s[i], id: crypto.randomUUID(), name: s[i].name + ' copy' }); return s }); set({ shot: i + 1, t: shotStart(get().film!, i + 1) }) },
-    load(text) { change(parseFilm(text)); set({ t: 0, shot: 0, point: -1, playing: false }) }, reset() { change(defaultFilm()); set({ t: 0, shot: 0, point: -1, playing: false }) },
+    load(text) { change(parseFilm(text)); set({ t: 0, shot: 0, point: -1, playing: false }) }, reset(f = defaultFilm()) { change(f); set({ t: 0, shot: 0, point: -1, playing: false }) },
   };
 });
 export { makeShot };

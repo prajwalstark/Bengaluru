@@ -1,8 +1,8 @@
 import { landmarkRef } from '../controllers/modes';
 import { metroSim } from '../world/Landmarks';
 import { world } from '../world/WorldData';
-import { makeShot as S, streetWaypoints } from './CameraAnimations';
-import { type Film, type Focus, wp } from './FlightPath';
+import { makeShot as S, roadWaypoints, streetWaypoints } from './CameraAnimations';
+import { type Film, type Focus, type Waypoint, wp } from './FlightPath';
 
 const at = (id: string, h: number, dx = 0, dz = 0): Focus => { const p = landmarkRef(id); return { x: p.x + dx, z: p.z + dz, h } };
 
@@ -39,3 +39,21 @@ export function defaultFilm(): Film {
     S('pullOut', vjm, { name: 'Vijayanagar from above', duration: 8, ease: 'sine.inOut', waypoints: [wp(-528, 2535, 62, { fov: 46 }), wp(-490, 2720, 160, { fov: 46 }), wp(-440, 2960, 320, { fov: 47 }), wp(-400, 3170, 480, { fov: 48 })], time: 'blue', traffic: 'rush' }),
   ] };
 }
+
+/** rounds a street route into something an aircraft would fly: hairpins cut, bends widened, evenly spaced */
+function sweep(w: Waypoint[]): Waypoint[] {
+  for (let k = 0; k < 14; k++) w = w.map((p, i) => (i && i < w.length - 1 ? { ...p, x: (w[i - 1].x + p.x * 2 + w[i + 1].x) / 4, z: (w[i - 1].z + p.z * 2 + w[i + 1].z) / 4 } : p));
+  const out = [w[0]]; for (const p of w) { const q = out[out.length - 1]; if (Math.hypot(p.x - q.x, p.z - q.z) > 190) out.push(p) } return out;
+}
+/** Orion Mall to GT World Mall in one unbroken flight above the driving route */
+function corridorFilm(): Film {
+  const a = landmarkRef('orion'), b = landmarkRef('gtworld'), all = sweep(roadWaypoints([a.x - 60, a.z], [b.x - 40, b.z - 40], 75, 0, 60, { fov: 52 })), n = 3, per = Math.ceil(all.length / n);
+  // captions name the mapped neighbourhood under the middle of each stretch
+  const names = Array.from({ length: n }, (_, i) => { const w = all.slice(i * per, (i + 1) * per + 1), m = w[w.length >> 1]; return world.pois.areas.filter((q) => q[1] === 'neighborhood' || q[1] === 'macrohood').reduce((a, q) => (Math.hypot(q[2] - m.x, q[3] - m.z) < Math.hypot(a[2] - m.x, a[3] - m.z) ? q : a))[0] });
+  return { version: 1, name: 'Corridor flight', titles: false, music: true, shots: names.map((label, i) => S('tracking', { x: b.x, z: b.z, h: 10 }, { name: label, move: 'custom', look: 'path', tilt: -16, duration: 22, ease: 'none', join: i ? 'glide' : 'cut', waypoints: all.slice(i * per, (i + 1) * per + 1), time: 'golden', traffic: 'high', label })) };
+}
+function landmarkFilm(): Film {
+  const L: [string, number, number, number][] = [['orion', 230, 85, 250], ['wtc', 260, 120, 170], ['iskcon', 230, 95, 20], ['rajajinagar', 260, 110, 200], ['gtworld', 200, 75, 300], ['vijayanagar-metro', 240, 80, 160]];
+  return { version: 1, name: 'Landmark circuit', titles: false, music: true, shots: L.map(([id, radius, alt, heading]) => S('orbit', at(id, 14), { name: landmarkRef(id).name, label: landmarkRef(id).name, radius, duration: 8, ease: 'none', time: 'golden', traffic: 'high' }, alt, heading)) };
+}
+export const TOURS: [string, string, () => Film][] = [['film', 'West Bengaluru film, 62 s', defaultFilm], ['corridor', 'Corridor flight, 66 s', corridorFilm], ['landmarks', 'Landmark circuit, 48 s', landmarkFilm]];
