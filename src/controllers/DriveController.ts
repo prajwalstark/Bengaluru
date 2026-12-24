@@ -106,7 +106,8 @@ export class DriveController implements Controller {
       // measure against the path ahead, not the bonnet, so bends and turns are covered
       let along = f, lat = Math.abs(dx * cos - dz * sin); for (let i = bi, d = 0; i < Math.min(p.length - 1, bi + 7); i++) { const sx = p[i + 1][0] - p[i][0], sz = p[i + 1][2] - p[i][2], l = Math.hypot(sx, sz) || 1, t = THREE.MathUtils.clamp(((v.x - p[i][0]) * sx + (v.z - p[i][2]) * sz) / l, 0, l), q = Math.hypot(v.x - p[i][0] - (sx / l) * t, v.z - p[i][2] - (sz / l) * t); if (q < lat) { lat = q; along = Math.max(d + t, 0) } d += l }
       const sp = VSPEC[v.type], c = Math.abs(Math.cos(v.yaw - this.yaw)), half = (sp[1] / 2) * c + (sp[0] / 2) * (1 - c), long = (sp[0] / 2) * c + (sp[1] / 2) * (1 - c);
-      if (lat < half + this.spec.hx + 0.35) want = Math.min(want, Math.max(0, Math.max(0, v.v * Math.cos(v.yaw - this.yaw)) + (along - long - this.spec.hz - 2.2) * 0.5));
+      // an oncoming vehicle passes with less room than one being followed
+      if (lat < half + this.spec.hx + (Math.cos(v.yaw - this.yaw) < -0.5 ? -0.25 : 0.35)) want = Math.min(want, Math.max(0, Math.max(0, v.v * Math.cos(v.yaw - this.yaw)) + (along - long - this.spec.hz - 2.2) * 0.5));
     }
     const net = roadNet(), h = net.nearest(this.pos.x, this.pos.z, (q) => net.drivable(q), 40); if (h) { const o = net.at(h.e, h.s), fwd = o.dx * sin + o.dz * cos > 0, node = fwd ? net.r.eB[h.e] : net.r.eA[h.e], rem = (fwd ? net.len(h.e) - h.s : h.s) - net.trim[node]; if (net.signal[node] && net.len(h.e) > 22 && rem > -2 && rem < 32 && trafficSim().signals.state(node, h.e, fwd, trafficSim().time) === 2) want = Math.min(want, Math.max(0, (rem - 3.5) * 0.45)) }
     for (const [e2, list] of trafficSim().crossing) if (h && e2 === h.e) for (const s of list) { const q = net.at(e2, s), f = (q.x - this.pos.x) * sin + (q.z - this.pos.z) * cos; if (f > 0 && f < 20) want = Math.min(want, Math.max(0, (f - 6) * 0.5)) }
@@ -142,7 +143,7 @@ export class DriveController implements Controller {
     }
     const g = this.spec.gears, a = Math.abs(this.speed); let k = 1; while (k < g.length - 1 && a > g[k]) k++; this.gear = k; this.rpm = 900 + 4300 * THREE.MathUtils.clamp((a - g[k - 1] * 0.55) / (g[k] - g[k - 1] * 0.55), 0, 1) * (a > 0.3 ? 1 : 0) + this.throttle * 500;
     this.camera(dt);
-    agentFocus.override = { x: this.pos.x + Math.sin(this.yaw) * 90, z: this.pos.z + Math.cos(this.yaw) * 90 }; agentFocus.playerPed = { x: this.pos.x, z: this.pos.z }; trafficSim().player = { x: this.pos.x, z: this.pos.z, v: Math.max(0, this.speed) };
+    agentFocus.override = { x: this.pos.x + Math.sin(this.yaw) * 90, z: this.pos.z + Math.cos(this.yaw) * 90 }; agentFocus.playerPed = { x: this.pos.x, z: this.pos.z }; trafficSim().player = { x: this.pos.x, z: this.pos.z, v: Math.max(0, this.speed), yaw: this.yaw };
   }
   private camera(dt: number) {
     const m = this.mesh, lean = this.spec.id === 'bike' ? THREE.MathUtils.clamp(-this.steer * Math.abs(this.speed) * 0.16, -0.5, 0.5) : 0; this.lean += (lean - this.lean) * Math.min(1, dt * 6);

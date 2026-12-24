@@ -6,6 +6,7 @@ import { rig } from '../controllers/CameraController';
 import { driveGroup } from '../controllers/DriveController';
 import { flight } from '../controllers/FlightController';
 import { installModes } from '../controllers/modes';
+import { adapt, frameStats } from '../performance/AdaptiveQuality';
 import { QUALITY } from '../performance/LODManager';
 import { WorldStreaming } from '../performance/WorldStreaming';
 import { params, useWorld } from '../state/worldStore';
@@ -34,7 +35,7 @@ function Loop() {
     const a = bindInput(gl.domElement), b = onClick(gl.domElement, pick); return () => { a(); b() };
   }, [gl, scene, camera]);
   useEffect(() => { engine.streaming.setQuality(QUALITY[quality]) }, [quality]);
-  useEffect(() => { gl.setPixelRatio(Math.min(QUALITY[quality].pixelRatio, Math.max(1, devicePixelRatio))) }, [gl, quality, size]);
+  useEffect(() => { gl.setPixelRatio(Math.min(QUALITY[quality].pixelRatio, Math.max(1, devicePixelRatio)) * frameStats.scale) }, [gl, quality, size]);
   const boot = useRef(true);
   useFrame((_, delta) => {
     if (clock.fixed) return; // the film renderer steps time itself
@@ -44,7 +45,8 @@ function Loop() {
     rig.update(dt); endInputStep();
     engine.streaming.update(engine.camera.position, clock.t);
     stepSystems(dt);
-    renderFrame();
+    if (useWorld.getState().map2d) return; // fully covered by the 2D map
+    renderFrame(); adapt(delta * 1000);
     if (boot.current && engine.streaming.chunks.size > 12) { boot.current = false; useWorld.getState().set({ ready: true }) }
   }, 1);
   return null;

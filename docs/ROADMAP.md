@@ -14,18 +14,18 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] Geographic accuracy tests
 
 ## Phase 2: City realism
-- [ ] Custom models: Orion Mall, World Trade Center, ISKCON, GT World Mall, Sheraton, metro stations, Veeranjaneya
-- [ ] Building materials with weathering, shops, lit windows
-- [ ] Vegetation from mapped trees and NDVI
-- [ ] Street lamps, signals, bus stops
-- [ ] Time of day and weather, rain, wet roads, reflections
-- [ ] Traffic, pedestrians, metro trains
+- [x] Custom models: Orion Mall, World Trade Center, ISKCON, GT World Mall, Sheraton, metro stations, Veeranjaneya
+- [x] Building materials with weathering, shops, lit windows
+- [x] Vegetation from mapped trees and NDVI
+- [x] Street lamps, signals, bus stops
+- [x] Time of day and weather, rain, wet roads, reflections
+- [x] Traffic, pedestrians, metro trains
 
 ## Phase 3: Exploration
-- [ ] Walk, drive, fly
-- [ ] Search, routing on the road graph, guidance
-- [ ] Earth mode with 2D map and satellite drape
-- [ ] Seamless transitions between every mode
+- [x] Walk, drive, fly
+- [x] Search, routing on the road graph, guidance
+- [x] Earth mode with 2D map and satellite drape
+- [x] Seamless transitions between every mode
 
 ## Phase 4: Cinematic system
 - [ ] Drone spline camera and shot library

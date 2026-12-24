@@ -1,6 +1,7 @@
 import { BlendFunction, BloomEffect, DepthOfFieldEffect, Effect, EffectAttribute, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import * as THREE from 'three';
+import { frameStats } from '../performance/AdaptiveQuality';
 import { QUALITY } from '../performance/LODManager';
 import { useWorld } from '../state/worldStore';
 import { clock, engine } from './engine';
@@ -65,6 +66,9 @@ const LAKE = { x: 1420, z: -2125, r: 330 };
 
 /** draws one frame through whatever the quality profile allows */
 export function renderFrame() {
+  engine.renderer.info.autoReset = false; engine.renderer.info.reset(); draw(); frameStats.tris = engine.renderer.info.render.triangles; frameStats.calls = engine.renderer.info.render.calls;
+}
+function draw() {
   const gl = engine.renderer, { scene, camera: cam } = engine, q = QUALITY[useWorld.getState().quality], agl = engine.agl;
   const byLake = Math.hypot(cam.position.x - LAKE.x, cam.position.z - LAKE.z) < LAKE.r, want = q.reflections && (byLake ? agl < 160 : U.uWet.value > 0.3 && agl < 45);
   U.uReflOn.value = want ? 1 : 0;

@@ -71,6 +71,11 @@ export class RoadNet {
     }
     if (!fwd) { dx = -dx; dz = -dz }
     const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, o = r.pOff[lo] + (r.pOff[hi] - r.pOff[lo]) * t;
+    if (lat && !(r.eFlags[e] & RF.Elevated)) {
+      // keep out of footprints that stand closer to the centreline than the estimated width allows
+      const right = lat > 0 === fwd ? 1 : 0, room = (r.pClr[lo * 2 + right] + (r.pClr[hi * 2 + right] - r.pClr[lo * 2 + right]) * t) / 10, lim = Math.max(0, room - (Math.abs(lat) > this.width(e) / 2 ? 0.4 : 1.15));
+      if (Math.abs(lat) > lim) lat = Math.sign(lat) * lim;
+    }
     out.x = x - dz * lat; out.z = z + dx * lat; out.dx = dx; out.dz = dz;
     out.y = (o > 0.1 ? world.h(x, z) : world.h(out.x, out.z)) + o;
     return out;

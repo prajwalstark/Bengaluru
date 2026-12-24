@@ -27,7 +27,7 @@ export class WalkController implements Controller {
   spawn: { x: number; z: number; yaw?: number } | null = null;
   auto: { path: [number, number][]; i: number } | null = null;
   private vy = 0; private body: RAPIER.RigidBody | null = null; private col!: RAPIER.Collider; private cc!: RAPIER.KinematicCharacterController; private dist = 3.4; private vel = new THREE.Vector2(); private settled = false; private acc = 0; private last = new THREE.Vector3();
-  steps = 0;
+  steps = 0; private blocked = 0;
 
   /** closest footpath spot to a point, away from the traffic lanes */
   static footpath(x: number, z: number) {
@@ -56,7 +56,9 @@ export class WalkController implements Controller {
     let f = axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) - input.stick.y, s = axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) + input.stick.x;
     if (this.auto) {
       if (f || s) this.auto = null;
-      else { const a = this.auto; let t = a.path[a.i]; while (t && Math.hypot(t[0] - this.pos.x, t[1] - this.pos.z) < 2.2) t = a.path[++a.i]; if (!t) this.auto = null; else { const want = Math.atan2(-(t[0] - this.pos.x), -(t[1] - this.pos.z)); let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 3); f = Math.abs(d) < 1.2 ? 1 : 0.2 } }
+      else { const a = this.auto; let t = a.path[a.i]; while (t && Math.hypot(t[0] - this.pos.x, t[1] - this.pos.z) < 2.2) t = a.path[++a.i]; if (!t) this.auto = null; else { const want = Math.atan2(-(t[0] - this.pos.x), -(t[1] - this.pos.z)); let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 3); f = Math.abs(d) < 1.2 ? 1 : 0.2;
+        // blocked by a vehicle or a post: step round it, trying the other side if that does not help
+        this.blocked = this.speed < 0.5 && f === 1 ? this.blocked + dt : Math.max(0, this.blocked - dt * 0.35); if (this.blocked > 0.7) { s = Math.floor(this.blocked / 3) % 2 ? -1 : 1; f = 0.25; this.blocked += dt } if (this.blocked > 14) { this.blocked = 0; a.i = Math.min(a.path.length - 1, a.i + 1) } } }
     }
     const run = down('ShiftLeft', 'ShiftRight'), v = run ? 7 : 2.6, l = Math.hypot(f, s) || 1, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), k = Math.min(1, l);
     const wx = ((-sy * f + cy * s) / l) * v * k, wz = ((-cy * f - sy * s) / l) * v * k; this.vel.lerp(new THREE.Vector2(f || s ? wx : 0, f || s ? wz : 0), 1 - Math.exp(-dt * 11));
@@ -67,7 +69,10 @@ export class WalkController implements Controller {
     physics.syncTraffic(this.pos.x, this.pos.z); this.acc = Math.min(this.acc + dt, 0.1);
     while (this.acc >= 1 / 60) {
       const h = 1 / 60; this.acc -= h; this.vy = Math.max(-40, this.vy - 9.81 * h); this.cc.computeColliderMovement(this.col, { x: this.vel.x * h, y: this.vy * h, z: this.vel.y * h }, undefined, groups(G_PLAYER, G_STATIC | G_TRAFFIC));
-      const m = this.cc.computedMovement(), t = this.body!.translation(); this.grounded = this.cc.computedGrounded(); if (this.grounded && this.vy < 0) this.vy = -0.5; else if (this.vy > 0 && m.y < this.vy * h * 0.3) this.vy = 0;
+      let m = this.cc.computedMovement(); const t = this.body!.translation(), want = Math.hypot(this.vel.x, this.vel.y) * h;
+      // flat ground can still catch the capsule on a triangle edge: retry the step a finger's width higher
+      if (this.vy < 0 && want > 0.01 && Math.hypot(m.x, m.z) < want * 0.25) { this.col.setTranslation({ x: t.x, y: t.y + 0.08, z: t.z }); this.cc.computeColliderMovement(this.col, { x: this.vel.x * h, y: 0, z: this.vel.y * h }, undefined, groups(G_PLAYER, G_STATIC | G_TRAFFIC)); const u = this.cc.computedMovement(); if (Math.hypot(u.x, u.z) > want * 0.5) m = { x: u.x, y: u.y + 0.08, z: u.z } }
+       this.grounded = this.cc.computedGrounded(); if (this.grounded && this.vy < 0) this.vy = -0.5; else if (this.vy > 0 && m.y < this.vy * h * 0.3) this.vy = 0;
       this.body!.setNextKinematicTranslation({ x: t.x + m.x, y: t.y + m.y, z: t.z + m.z }); physics.w.step(); const n = this.body!.translation(); this.pos.set(n.x, n.y - FOOT, n.z);
     }
     // fell through a seam while streaming: put the walker back on the pavement

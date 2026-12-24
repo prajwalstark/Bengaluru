@@ -22,7 +22,7 @@ export const enum RF { Fwd = 1, Back = 2, Walk = 4, Bridge = 8, Tunnel = 16, Lin
 export interface RoadData {
   nPos: Float32Array; eA: Uint32Array; eB: Uint32Array; eCls: Uint8Array; eFlags: Uint8Array; eName: Uint32Array;
   eWidth: Uint8Array; eSpeed: Uint8Array; eLen: Float32Array; eStart: Uint32Array; eOsm: Float64Array;
-  pPos: Float32Array; pOff: Float32Array; signals: Uint32Array; crossings: Float32Array; restrictions: Uint32Array;
+  pPos: Float32Array; pOff: Float32Array; pClr: Uint8Array; signals: Uint32Array; crossings: Float32Array; restrictions: Uint32Array;
   names: string[]; classes: string[];
 }
 export interface Track { kind: 'metro' | 'rail'; name: string; osm: number; pts: [number, number][]; tunnel: number[] }

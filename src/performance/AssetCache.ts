@@ -29,7 +29,7 @@ function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<
   );
 }
 
-export const cacheStats = { hits: 0, misses: 0 };
+export const cacheStats = { hits: 0, misses: 0, hitBytes: 0, netBytes: 0 };
 
 /** Workers share the store but must not clear it. */
 export function useCacheVersion(v: string) {
@@ -50,13 +50,13 @@ export async function cachedFetch(url: string): Promise<ArrayBuffer> {
   const key = `${version}|${url}`;
   const hit = await tx<ArrayBuffer>('readonly', (s) => s.get(key));
   if (hit) {
-    cacheStats.hits++;
+    cacheStats.hits++; cacheStats.hitBytes += hit.byteLength;
     return hit;
   }
   cacheStats.misses++;
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  const buf = await r.arrayBuffer();
+  const buf = await r.arrayBuffer(); cacheStats.netBytes += buf.byteLength;
   void tx('readwrite', (s) => s.put(buf, key));
   return buf;
 }

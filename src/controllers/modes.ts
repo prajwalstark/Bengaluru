@@ -36,7 +36,7 @@ export function goTo(p: PlaceRef) {
 export function routeTo(p: PlaceRef, mode?: Mode, profile?: Profile) {
   const s = S(), pr: Profile = profile ?? ((mode ?? s.mode) === 'walk' ? 'walk' : 'drive'), r = planRoute(here(), p, pr, s.traffic);
   drive.route = r && pr === 'drive' ? { pts: r.pts, i: 0, on: false } : null; walk.auto = null;
-  s.set({ route: r, progress: r ? progressOn(r, r.pts[0][0], r.pts[0][2]) : null, routeError: r ? '' : `No ${pr === 'drive' ? 'driving' : 'walking'} route to ${p.name} on the mapped roads.`, place: p }); return r;
+  s.set({ route: r, progress: r ? progressOn(r, r.pts[0][0], r.pts[0][2]) : null, routeError: r ? '' : `No ${pr === 'drive' ? 'driving' : 'walking'} route to ${p.name} on the mapped roads.`, ...(r ? { place: null, building: null } : {}) }); return r;
 }
 export function clearRoute() { drive.route = null; walk.auto = null; S().set({ route: null, progress: null, routeError: '' }) }
 /** hand the wheel (or the feet) to the route follower */

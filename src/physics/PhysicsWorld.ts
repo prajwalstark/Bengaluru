@@ -31,7 +31,7 @@ export class Physics {
   }
   private mesh(pos: Float32Array, index: ArrayLike<number> | null) {
     const ix = index ? Uint32Array.from(index) : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
-    return this.w.createCollider(RAPIER.ColliderDesc.trimesh(pos, ix).setFriction(1).setCollisionGroups(groups(G_STATIC, G_PLAYER)));
+    return this.w.createCollider(RAPIER.ColliderDesc.trimesh(pos, ix, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(1).setCollisionGroups(groups(G_STATIC, G_PLAYER)));
   }
   /** make sure everything within reach of (x, z) is solid; false while the block is still streaming in */
   prepare(x: number, z: number) {

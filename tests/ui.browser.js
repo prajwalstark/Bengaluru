@@ -1,0 +1,16 @@
+// clicks through the real interface and checks what each control changed
+(async () => {
+  const t = window.twin, S = () => t.store.getState(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {}, $ = (q) => document.querySelector(q);
+  const btn = (txt, root = document) => [...root.querySelectorAll('button')].find((b) => (b.textContent + ' ' + (b.getAttribute('aria-label') ?? '')).includes(txt)), click = async (txt, ms = 250) => { const b = btn(txt); if (!b) throw new Error('no button: ' + txt); b.click(); await wait(ms) }, until = async (f, ms = 25000) => { const e = performance.now() + ms; while (performance.now() < e) { if (f()) return true; await wait(200) } return false };
+  const type = async (v) => { const i = $('.search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); await wait(200) };
+  for (const [label, id] of [['Walk', 'walk'], ['Drive', 'drive'], ['Earth', 'earth'], ['Fly', 'fly']]) { await click(label); out['mode ' + id] = S().mode === id && t.rig.mode === id }
+  for (const [menu, item, k, v] of [['Weather', 'Heavy rain', 'weather', 'heavyrain'], ['Time', 'Night', 'time', 'night'], ['Traffic', 'Rush hour', 'traffic', 'rush'], ['Weather', 'Clear', 'weather', 'clear']]) { await click(menu); await click(item); out[`${menu} → ${item}`] = String(S()[k]).toLowerCase().replace(/[^a-z]/g, '') === v }
+  await click('Search'); await type('iskcon'); out['search iskcon'] = $('.search li b')?.textContent; await type('13.0110, 77.5551'); out['search coordinates'] = $('.search li small')?.textContent; await type('zzqq'); out['search empty state'] = /matches/.test($('.search .none')?.textContent ?? ''); await type('GT World'); $('.search .row').click(); await wait(300); out['info panel'] = $('.right h2')?.textContent;
+  out['camera flew to GT'] = await until(() => { const p = t.modes.landmarkRef('gtworld'), c = t.rig.pose.pos; return Math.hypot(c.x - p.x, c.z - p.z) < 500 });
+  // picking: point the camera at a known building from the loaded data and click its centre on screen
+  t.modes.goTo({ name: 'x', kind: 'x', x: 1100, z: -1500 }); await wait(2500); let hit = null; for (const [x, y] of [[0, 0], [0.2, -0.2], [-0.2, -0.3], [0.1, -0.5]]) { t.pick(x, y); if (S().building) { hit = S().building; break } } out['picked building'] = hit && `${hit.type}, ${hit.height} m, ${hit.heightSource}, ${hit.footprint} ${hit.osm || ''}`;
+  await click('Drive', 1500); t.modes.routeTo(t.modes.landmarkRef('iskcon')); await wait(400); out['route panel'] = $('.route b')?.textContent; await click('Follow for me'); out['following'] = t.modes.following(); await click('Take over'); out['took over'] = !t.modes.following(); await click('End route'); out['route cleared'] = !S().route;
+  await click('Earth', 1200); await click('2D map', 300); out['2D map loaded'] = await until(() => window.twinMap?.loaded()); const z = window.twinMap.getZoom(); await click('Zoom in', 900); out['map zoom button'] = window.twinMap.getZoom() > z + 0.3; await click('3D world', 300); out['back to 3D'] = !S().map2d && !$('.map2d');
+  await click('Settings'); await click('Data sources'); out['sources listed'] = document.querySelectorAll('.src li').length; await click('Close settings'); out['settings closed'] = !$('.settings');
+  return out;
+})()

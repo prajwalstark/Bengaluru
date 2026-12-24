@@ -11,14 +11,14 @@ export function planRoute(from: { x: number; z: number }, to: PlaceRef, profile:
   const pts: Route['pts'] = [], cum: number[] = []; let d = 0;
   const steps: Step[] = []; let prevName = '', prevDir: [number, number] | null = null;
   p.legs.forEach((l, i) => {
-    const len = l.to - l.from, n = Math.max(1, Math.ceil(len / 6)), lat = profile === 'drive' ? net.laneOffset(l.e, net.lanes(l.e) - 1) : net.r.eCls[l.e] >= 8 ? 0 : -(net.width(l.e) / 2 + 0.6);
-    const name = net.name(l.e) || (net.r.eCls[l.e] >= 8 ? 'footpath' : 'unnamed road'), a = net.at(l.e, l.from, l.fwd), da: [number, number] = [a.dx, a.dz];
+    const len = l.to - l.from, n = Math.max(1, Math.ceil(len / 6)), lat = profile === 'drive' ? net.laneOffset(l.e, net.lanes(l.e) >= 3 ? 1 : 0) /* keep left, clear of the median */ : net.r.eCls[l.e] >= 8 ? 0 : -(net.width(l.e) / 2 + 0.6);
+    const name = net.name(l.e) || (net.r.eCls[l.e] >= 8 ? 'footpath' : 'side road'), a = net.at(l.e, l.from, l.fwd), da: [number, number] = [a.dx, a.dz];
     if (!i) steps.push({ at: 0, text: `Head ${compass(da[0], da[1])} on ${name}`, turn: 'start', road: name });
     else if (prevDir) {
       const cr = prevDir[0] * da[1] - prevDir[1] * da[0], dt = prevDir[0] * da[0] + prevDir[1] * da[1], ang = (Math.atan2(cr, dt) * 180) / Math.PI;
       const turn: Step['turn'] = Math.abs(ang) > 155 ? 'uturn' : ang > 45 ? 'right' : ang < -45 ? 'left' : ang > 22 && name !== prevName ? 'sright' : ang < -22 && name !== prevName ? 'sleft' : 'straight';
       const branch = net.adj[l.fwd ? net.r.eA[l.e] : net.r.eB[l.e]].length > 2;
-      if ((turn !== 'straight' && branch) || (name !== prevName && len > 25 && !/^(unnamed road|footpath)$/.test(name))) { const verb = { left: 'Turn left', right: 'Turn right', sleft: 'Bear left', sright: 'Bear right', uturn: 'Make a U-turn', straight: 'Continue', start: '', arrive: '' }[turn]; steps.push({ at: d, text: `${verb} ${turn === 'straight' ? 'on' : 'onto'} ${name}`, turn, road: name }) }
+      if ((turn !== 'straight' && branch) || (name !== prevName && len > 25 && !/^(side road|footpath)$/.test(name))) { const verb = { left: 'Turn left', right: 'Turn right', sleft: 'Bear left', sright: 'Bear right', uturn: 'Make a U-turn', straight: 'Continue', start: '', arrive: '' }[turn]; steps.push({ at: d, text: `${verb} ${turn === 'straight' ? 'on' : 'onto'} ${/^(side road|footpath)$/.test(name) ? 'the ' : ''}${name}`, turn, road: name }) }
     }
     for (let k = i ? 1 : 0; k <= n; k++) { const s = l.from + (len * k) / n, q = net.at(l.e, s, l.fwd, lat); pts.push([q.x, q.y, q.z]); cum.push(d + (len * k) / n) }
     const z = net.at(l.e, l.to, l.fwd); prevDir = [z.dx, z.dz]; prevName = name; d += len;

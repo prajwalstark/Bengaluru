@@ -17,8 +17,10 @@ export class EarthController implements Controller {
   }
   flyTo(x: number, z: number, dist = 700, tilt = this.go.tilt) { Object.assign(this.go, { x, z, dist, tilt }) }
   view(kind: 'top' | 'tilt' | 'street') { if (kind === 'top') this.go.tilt = 0.02; else if (kind === 'tilt') { this.go.tilt = 0.95; this.go.dist = Math.min(this.go.dist, 1400) } else { this.go.tilt = 1.42; this.go.dist = 60 } }
-  north() { this.go.heading = 0 }
-  zoom(k: number) { this.go.dist = THREE.MathUtils.clamp(this.go.dist * k, 25, 9000) }
+  /** set by the 2D map while it is open, so the same buttons drive whichever view is showing */
+  map: { zoom(k: number): void; north(): void; look(x: number, z: number): void } | null = null;
+  north() { this.go.heading = 0; this.map?.north() }
+  zoom(k: number) { if (this.map) { this.map.zoom(k); return } this.go.dist = THREE.MathUtils.clamp(this.go.dist * k, 25, 9000) }
   private place() {
     const y = world.h(this.x, this.z) + Math.min(6, this.dist * 0.02), s = Math.sin(this.tilt), c = Math.cos(this.tilt), t = new THREE.Vector3(this.x, y, this.z);
     this.pose.pos.set(this.x + Math.sin(this.heading) * s * this.dist, y + c * this.dist, this.z + Math.cos(this.heading) * s * this.dist);

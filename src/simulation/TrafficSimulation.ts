@@ -30,7 +30,7 @@ export class TrafficSimulation {
   /** edges where someone is on the carriageway: edge -> distances from node A */
   crossing = new Map<number, number[]>();
   /** obstacle that is not simulated here, i.e. the player's vehicle */
-  player: { x: number; z: number; v: number } | null = null;
+  player: { x: number; z: number; v: number; yaw: number } | null = null;
   busStops = new Map<number, number[]>();
   private rnd = mulberry(77);
   private nextId = 1;
@@ -141,7 +141,7 @@ export class TrafficSimulation {
       }
       if (this.player) {
         const dx = this.player.x - v.x, dz = this.player.z - v.z, c = Math.sin(v.yaw), s = Math.cos(v.yaw), f = dx * c + dz * s, l = Math.abs(dx * s - dz * c);
-        if (f > 0 && f < 30 && l < 1.9) see(f - len / 2 - 2.4, this.player.v);
+        if (f > 0 && f < 30 && l < (Math.cos(this.player.yaw - v.yaw) < -0.5 ? 1.0 : 1.9)) see(f - len / 2 - 2.4, this.player.v);
       }
       // Intelligent Driver Model
       const s0 = v.type === VT.Bike ? 0.9 : 1.6, sStar = s0 + Math.max(0, v.v * 1.15 + (v.v * dv) / (2 * Math.sqrt(sp[2] * 3)));

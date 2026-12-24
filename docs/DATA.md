@@ -9,7 +9,7 @@
 | Remaining heights (8,587) | Random, 1 to 3 floors | Generated. The building panel says so |
 | Windows, balconies, paint, shopfronts, tanks | Shader and worker geometry | Generated |
 | Road centrelines, names, one-way, bridges, turn bans | OSM via Overture | Real |
-| Road widths | Class default, narrowed to the real gap between footprints | Estimated |
+| Road widths | Class default, narrowed to the real gap between footprints | Estimated. Where a footprint still stands inside the lane, traffic and routes steer round it |
 | Flyover height | 6.2 m per OSM level, 7% ramps | Estimated; position and extent are real |
 | Terrain | Copernicus GLO-30, rooftops filtered | Real, smoothed |
 | Parks, water, land use | OSM | Real |

@@ -263,6 +263,27 @@ def fit_widths(E, start, co, eid, btree, bgeo):
         E["width"][e] = max(min(E["width"][e], 2 * (gap - 0.7)), 2.8)
 
 
+def side_clearance(E, start, co, bs, cap=3.5):
+    """Free distance from the centreline to the nearest footprint, left and right, per polyline vertex.
+
+    Widths are estimates while footprints are surveyed or measured, so where the two overlap locally
+    everything that moves along the road uses this to keep out of the building."""
+    solid = [b["g"] for b in bs if b["type"] != B_ROOF and b["base"] < 2.5]
+    tree, half = STRtree(solid), np.repeat(E["width"] / 2, np.diff(start))
+    out = np.repeat((half + cap)[:, None], 2, 1)
+    last = np.zeros(len(co), bool); last[start[1:] - 1] = True
+    i = np.where(~last)[0]; a, b = co[i], co[i + 1]; d = b - a; l = np.hypot(*d.T); ok = l > 0.01
+    i, a, b, d = i[ok], a[ok], b[ok], (d / np.maximum(l, 0.01)[:, None])[ok]
+    seg = shapely.linestrings(np.stack([a, b], 1))
+    for side, sg in ((0, -1), (1, 1)):  # right of A to B is (-dz, dx)
+        n = np.stack([-d[:, 1], d[:, 0]], 1) * sg; w = (half[i] + cap)[:, None]
+        q, g = tree.query(quad := shapely.polygons(np.stack([a, b, b + n * w, a + n * w], 1)), predicate="intersects")
+        dist = shapely.distance(seg[q], shapely.intersection(quad[q], np.array(solid, object)[g]))
+        for end in (0, 1):
+            np.minimum.at(out[:, side], i[q] + end, dist)
+    return np.round(np.clip(out, 0, 25) * 10).astype("u1")
+
+
 # ---------------------------------------------------------------- buildings
 B_HOUSE, B_APT, B_COMM, B_IND, B_TEMPLE, B_EDU, B_MED, B_OFFICE, B_ROOF, B_STATION, B_MOSQUE, B_CHURCH = range(12)
 BCLASS = {"apartments": B_APT, "dormitory": B_APT, "residential": B_HOUSE, "house": B_HOUSE, "detached": B_HOUSE, "terrace": B_HOUSE,
@@ -474,6 +495,8 @@ def main():
     bgeo = np.array([b["g"] for b in B]); btree = STRtree(bgeo)
     log("buildings", len(B), "height source", collections.Counter(b["hs"] for b in B), "types", collections.Counter(b["type"] for b in B))
     fit_widths(E, start, co, eid, btree, bgeo)
+    clr = side_clearance(E, start, co, B)
+    log('roads pinched by a footprint', int(((clr / 10).min(1) < np.repeat(E['width'] / 2, np.diff(start)) - 0.3).sum()), 'of', len(co), 'points')
 
     # ground inputs: at-grade pieces only
     pieces, hw, sw, isf = [], [], [], []
@@ -629,7 +652,7 @@ def main():
     log("signals", len(signals), "crossings", len(crossings), f"largest connected road component {big:.1%}")
     pack(OUT / "roads.twin", dict(nPos=nodes.astype("f4"), eA=E["a"].astype("u4"), eB=E["b"].astype("u4"), eCls=E["cls"].astype("u1"),
          eFlags=E["flags"].astype("u1"), eName=E["name"].astype("u4"), eWidth=np.round(E["width"] * 10).astype("u1"), eSpeed=E["speed"].astype("u1"),
-         eLen=E["len"].astype("f4"), eStart=start.astype("u4"), eOsm=E["src"].astype("f8"), pPos=co.astype("f4"), pOff=off.astype("f4"),
+         eLen=E["len"].astype("f4"), eStart=start.astype("u4"), eOsm=E["src"].astype("f8"), pPos=co.astype("f4"), pOff=off.astype("f4"), pClr=clr.ravel(),
          signals=signals.astype("u4"), crossings=np.array(crossings, "f4"), restrictions=np.array(restr, "u4").reshape(-1, 3)), {"names": names, "classes": CLS})
     pack(OUT / "terrain.twin", dict(h=terr), {"nx": NTX, "nz": NTZ, "x0": TX0, "z0": TZ0, "cell": CELL, "base": BASE})
 
