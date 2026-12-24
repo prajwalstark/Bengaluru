@@ -78,7 +78,9 @@ export class WorldStreaming {
     });
   }
 
-  get idle() { return this.pending.size === 0 && this.chunks.size >= this.wanted }
+  /** nothing left to fetch, including the detailed version of nearby blocks */
+  get idle() { return this.pending.size === 0 && this.chunks.size >= this.wanted && !this.waiting }
+  private waiting = 0;
 
   radius(cam: THREE.Vector3) {
     const agl = cam.y - world.h(cam.x, cam.z);
@@ -94,11 +96,12 @@ export class WorldStreaming {
     const near = (c: { x: number; z: number }) => Math.hypot(Math.max(0, Math.abs(cam.x - c.x) - half), Math.max(0, Math.abs(cam.z - c.z) - half), Math.max(0, cam.y - 150) * 0.5);
     const want = this.index.map((c) => ({ c, d: near(c) })).filter((e) => e.d < R).sort((a, b) => a.d - b.d);
     this.wanted = want.length;
-    const slots = this.pool.length * 2;
+    const slots = this.pool.length * 2; this.waiting = 0;
     for (const { c, d } of want) {
       const have = this.chunks.get(c.key);
-      if (have) { have.dist = d; continue }
-      if (this.pending.size >= slots) break;
+      // nearest first, so the street around you gets its detail before blocks on the horizon arrive
+      if (have) { have.dist = d; if (have.detailState === 0 && d < this.q.detailRadius) { if (this.pending.size < slots) this.detail(have); else this.waiting++ } continue }
+      if (this.pending.size >= slots) continue;
       if (this.pending.has(c.key)) continue;
       this.pending.add(c.key);
       this.run<ChunkResult>('chunk', c.cx, c.cz).then(
@@ -116,16 +119,7 @@ export class WorldStreaming {
     for (const c of [...this.chunks.values()]) {
       c.dist = near(c);
       if (c.dist > R + 500) { this.chunks.delete(c.key); for (const l of this.layers) l.drop(c); continue }
-      if (c.detailState === 0 && c.dist < this.q.detailRadius && this.pending.size < slots) {
-        c.detailState = 1;
-        this.pending.add(c.key + 'd');
-        this.run<DetailResult>('detail', c.cx, c.cz).then((r) => {
-          this.pending.delete(c.key + 'd');
-          if (!this.chunks.has(c.key)) return;
-          c.detail = r; c.detailState = 2;
-          for (const l of this.layers) l.setDetail?.(c, true);
-        }, (e) => { console.error('detail', c.key, e); this.pending.delete(c.key + 'd') });
-      } else if (c.detailState === 2 && c.dist > this.q.detailRadius + 120) {
+      if (c.detailState === 2 && c.dist > this.q.detailRadius + 120) {
         c.detailState = 0; c.detail = null;
         for (const l of this.layers) l.setDetail?.(c, false);
       }
@@ -133,6 +127,15 @@ export class WorldStreaming {
     this.report();
   }
 
+  private detail(c: Chunk) {
+    c.detailState = 1; this.pending.add(c.key + 'd');
+    this.run<DetailResult>('detail', c.cx, c.cz).then((r) => {
+      this.pending.delete(c.key + 'd');
+      if (!this.chunks.has(c.key)) return;
+      c.detail = r; c.detailState = 2;
+      for (const l of this.layers) l.setDetail?.(c, true);
+    }, (e) => { console.error('detail', c.key, e); this.pending.delete(c.key + 'd') });
+  }
   private report() {
     const s = useWorld.getState();
     if (s.chunksLoaded !== this.chunks.size || s.chunksWanted !== this.wanted) s.set({ chunksLoaded: this.chunks.size, chunksWanted: this.wanted });

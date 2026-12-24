@@ -24,10 +24,13 @@ import { environment } from '../world/Environment';
 import { metroSim } from '../world/Landmarks';
 import { lens } from '../world/render';
 import { world } from '../world/WorldData';
+import { PROP_SOLID, propsOf, streetProps } from '../world/StreetProps';
+import { shopCanvas } from '../world/shopSheet';
+import { roadNet } from '../navigation/RoadNet';
 import { rig } from '../controllers/CameraController';
 import { flight } from '../controllers/FlightController';
 
 /** Handle for the automated tests and the film renderer. */
 export function installDebug() {
-  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, physics, planRoute, input, search, nearby, pick, describe, cityAudio, scoreWav: (f: Parameters<typeof scenesOf>[0], a: number, b: number) => { const [l, r] = composeScore(f.shots.reduce((q, s) => q + s.duration, 0), scenesOf(f)); return wav([l.subarray(a * 48000, b * 48000), r.subarray(a * 48000, b * 48000)]) }, exportFilm, exportScene, FilmStage, useFilm, drone, film, compiled, defaultFilm, TOURS, film_: { stepSystems, renderFrame } };
+  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, streetProps, propsOf, PROP_SOLID, roadNet, shopCanvas, physics, planRoute, input, search, nearby, pick, describe, cityAudio, scoreWav: (f: Parameters<typeof scenesOf>[0], a: number, b: number) => { const [l, r] = composeScore(f.shots.reduce((q, s) => q + s.duration, 0), scenesOf(f)); return wav([l.subarray(a * 48000, b * 48000), r.subarray(a * 48000, b * 48000)]) }, exportFilm, exportScene, FilmStage, useFilm, drone, film, compiled, defaultFilm, TOURS, film_: { stepSystems, renderFrame } };
 }

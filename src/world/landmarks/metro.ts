@@ -7,6 +7,9 @@ import { Kit, type P2 } from './kit';
 type V3 = [number, number, number];
 const quad = (out: number[], a: V3, b: V3, c: V3, d: V3) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
 
+/** ground taken by pillars, stairs and stations, so street furniture stays off it */
+export const metroGround: { x: number; z: number; r: number }[] = [];
+
 /** Elevated guideway along the mapped alignment, with piers, plus the seven or so elevated stations in the area. */
 export function metroStructures(sim: MetroSimulation) {
   const k = new Kit(), done = new Set<Line>(), deck: number[] = [], rail: number[] = [];
@@ -39,7 +42,7 @@ export function metroStructures(sim: MetroSimulation) {
         let o = 0, best = -1e9; for (let c = -9; c <= 9; c += 0.5) { const q = Math.min(1.6, net.kerbDistance(mx + nx * c, mz + nz * c) - 0.95) - Math.abs(c) * 0.06; if (q > best) { best = q; o = c } }
         const clear = net.kerbDistance(mx + nx * o, mz + nz * o); if (clear < 0.7 && run < 52) continue; // look for a better spot further along
         run = 0; const cx = mx + nx * o, cz = mz + nz * o, gy = world.h(cx, cz), h = y - 2.1 - gy, thin = clear < 0.95 ? Math.max(0.55, clear) : 0.9;
-        if (h > 1.5) { k.cyl('concrete', cx, gy - 0.5, cz, thin + 0.05, thin, h - 0.6, 14); k.box('concrete', mx + (nx * o) / 2, gy + h - 1.3, mz + (nz * o) / 2, Math.min(7, gap + 3) + Math.abs(o), 1.3, 1.9, ry) }
+        if (h > 1.5) { metroGround.push({ x: cx, z: cz, r: thin + 0.2 }); k.cyl('concrete', cx, gy - 0.5, cz, thin + 0.05, thin, h - 0.6, 14); k.box('concrete', mx + (nx * o) / 2, gy + h - 1.3, mz + (nz * o) / 2, Math.min(7, gap + 3) + Math.abs(o), 1.3, 1.9, ry) }
       }
     }
     for (const s of a.stops) if (!sim.at(a, s.s).tunnel) station(k, sim, a, b, s.s, s.st.name);
@@ -54,6 +57,7 @@ function station(k: Kit, sim: MetroSimulation, a: Line, b: Line | undefined, s: 
   const at = (across: number, along: number): P2 => [cx + p.dz * across + p.dx * along, cz - p.dx * across + p.dz * along];
   const box = (m: Parameters<Kit['box']>[0], ac: number, al: number, y: number, w: number, h: number, d: number) => { const c = at(ac, al); k.box(m, c[0], y, c[1], w, h, d, ry) };
   const band = a.id === 'purple' ? 'white' : 'glassGreen';
+  for (let al = -64; al <= 64; al += 8) metroGround.push({ x: at(0, al)[0], z: at(0, al)[1], r: 14 });
   for (const o of [-1, 1]) {
     box('paving', o * 6.4, 0, Y - 0.2, 4.6, 1.25, len); box('concrete', o * 6.4, 0, Y - 1.4, 4.7, 1.2, len);
     box('white', o * 8.9, 0, Y - 1.2, 0.25, 3.6, len); box('glassClear', o * 8.9, 0, Y + 2.4, 0.08, 1.4, len);

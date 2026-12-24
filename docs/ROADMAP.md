@@ -47,7 +47,16 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] The full 1080p film rendered on a MacBook Air: 1,860 frames, checked for missing frames, flicker, freezes, titles and sound level
 - [ ] The 4K film
 
+## Street life and play
+- [x] Shopfronts with depth: 32 sign boards in Kannada and English, 16 kinds of shop, awnings, goods outside, projecting signs, shutters
+- [x] Balconies on low commercial blocks, window frames and curtains, air conditioners
+- [x] Pavement items: parked cars, autos and two-wheelers, pushcarts, tea shops, planters, benches, bins, electrical boxes; solid when walking or driving
+- [x] Worn road paint, oil lines, wheel paths, sealed cracks and stains (recipe from the `blender-film` skill by Mr omi)
+- [x] Nearby blocks get their detail even when the view stands still
+- [ ] More detailed people and vehicles, smoother walking
+- [ ] Things to do: rides, deliveries, timed drives, landmark hunt, with scores
+
 ## Not verified yet
-- Frame rate on a real graphics card. Development ran on a software renderer, so the quality tiers are tuned by triangle and draw-call counts, not by measured frame rate.
+- Frame rate with the new street detail. The version before it ran smoothly on a MacBook Air. Development runs on a software renderer, so the quality tiers are tuned by triangle and draw-call counts.
 - How the soundtrack and city sounds feel to a listener. Levels, tuning and distance response are measured by tests.
 - Touch controls on a physical phone. They were tested in an emulated one.

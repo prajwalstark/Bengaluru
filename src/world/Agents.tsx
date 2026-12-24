@@ -19,13 +19,15 @@ import { world } from './WorldData';
 let traffic: TrafficSimulation | undefined, peds: PedestrianSimulation | undefined;
 export const trafficSim = () => (traffic ??= new TrafficSimulation(busStops().map((b) => [b.x, b.z])));
 /** crowd spots: open ground beside malls, temple, metro and markets */
-export function pedSim() {
-  if (peds) return peds;
+let spots: { x: number; z: number; r: number; n: number }[] | undefined;
+export function crowdSpots() {
+  if (spots) return spots;
   const at = (id: string, dx: number, dz: number, r: number, n: number) => { const l = landmarkById(id)!, p = toLocal(l.lon, l.lat); return { x: p[0] + dx, z: p[1] + dz, r, n } };
-  return (peds = new PedestrianSimulation(trafficSim(), [
+  return (spots = [
     { x: 1372, z: -2100, r: 13, n: 34 }, { x: 1262, z: -2080, r: 12, n: 26 }, { x: 1318, z: -2080, r: 8, n: 12 }, at('iskcon', 58, 60, 18, 26), { x: 905, z: 2038, r: 13, n: 26 }, { x: 938, z: 2070, r: 10, n: 10 }, at('vijayanagar-market', 0, 0, 26, 44), at('vijayanagar-metro', 24, 0, 16, 26), at('mahalakshmi-metro', 16, 10, 10, 14), at('soap-metro', 16, 0, 10, 14), at('veeranjaneya', 0, 16, 12, 12), at('rajajinagar', 0, 0, 20, 18),
-  ]));
+  ]);
 }
+export const pedSim = () => (peds ??= new PedestrianSimulation(trafficSim(), crowdSpots()));
 /** where the traffic bubble is centred; the drive controller moves it ahead of the player */
 export const agentFocus = { override: null as null | { x: number; z: number }, playerPed: null as null | { x: number; z: number }, radius: 0 };
 const CAP = 1300;

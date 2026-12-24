@@ -25,6 +25,7 @@ import { renderFrame } from './render';
 import { RouteLine } from './RouteLine';
 import { Roads } from './Roads';
 import { StreetFurniture } from './StreetFurniture';
+import { PavementProps } from './StreetProps';
 import { Terrain } from './Terrain';
 import { Vegetation } from './Vegetation';
 import { world } from './WorldData';
@@ -83,7 +84,7 @@ export function CityScene() {
       <Buildings />
       <Landmarks />
       <Vegetation />
-      <StreetFurniture />
+      <StreetFurniture /><PavementProps />
       <Agents />
       <Rain />
       <RouteLine />

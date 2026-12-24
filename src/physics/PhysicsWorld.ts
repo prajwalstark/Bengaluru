@@ -5,6 +5,7 @@ import { trafficSim } from '../world/Agents';
 import { engine } from '../world/engine';
 import { landmarkGroup } from '../world/Landmarks';
 import { roadNet } from '../navigation/RoadNet';
+import { PROP_SOLID, propsOf } from '../world/StreetProps';
 import { RF, world } from '../world/WorldData';
 
 export const G_STATIC = 0x0001, G_PLAYER = 0x0002, G_TRAFFIC = 0x0004;
@@ -59,6 +60,7 @@ export class Physics {
       const post = (px: number, pz: number, r: number) => list.push(this.w.createCollider(RAPIER.ColliderDesc.cylinder(1.5, r).setTranslation(px, world.h(px, pz) + 1.5, pz).setCollisionGroups(groups(G_STATIC, G_PLAYER))));
       for (let i = 0; i < t.kind.length; i++) post(x0 + t.pos[i * 2] / 50, z0 + t.pos[i * 2 + 1] / 50, 0.2);
       for (let i = 0; i < L.length; i += 5) if (L[i + 3] < 1) post(x0 + L[i], z0 + L[i + 1], 0.12);
+      for (const p of propsOf(c)) { const [a, d, h] = PROP_SOLID[p.kind]; list.push(this.w.createCollider(RAPIER.ColliderDesc.cuboid(a, h / 2, d).setTranslation(p.x, p.y + h / 2, p.z).setRotation({ x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) }).setCollisionGroups(groups(G_STATIC, G_PLAYER)))) }
       this.chunks.set(k, list);
     }
     for (const [k, list] of this.chunks) { if (want.has(k)) continue; const [a, b] = k.split('_').map(Number); if (Math.hypot((a + 0.5) * S - x, (b + 0.5) * S - z) > S * 1.7) { for (const c of list) this.w.removeCollider(c, false); this.chunks.delete(k) } }

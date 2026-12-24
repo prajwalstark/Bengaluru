@@ -59,6 +59,7 @@ function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
   const x0 = cx * CH, z0 = cz * CH;
   const n = A.bType.length, P = new Float32Array(A.bPos.length);
   for (let i = 0; i < P.length; i += 2) { P[i] = x0 + A.bPos[i] / 50; P[i + 1] = z0 + A.bPos[i + 1] / 50 }
+  const gap = detail ? kerbGap(cx, cz) : () => 0;
   const base = new Float32Array(n), centre = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) {
     const r0 = A.bRing[i], r1 = A.bRing[i + 1], a = A.bRingV[r0], b = A.bRingV[r0 + 1];
@@ -102,7 +103,7 @@ function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
     }
     if (type === B.Temple) temple(g, P, a, b, mx, mz, top, h, detail);
     else if (type === B.Mosque) { g.type = B.TankWhite; g.dome(mx, mz, Math.min(4, Math.sqrt(area(P, a, b)) * 0.25), top, 1.1) }
-    if (detail) details(g, P, a, b, A.bWall as Uint8Array, type, floor, h, roofY, rnd, !!A.bMain[i]);
+    if (detail) details(g, P, a, b, A.bWall as Uint8Array, type, floor, h, roofY, rnd, !!A.bMain[i], gap);
   }
   return { mesh: g.done(), base, centre };
 }
@@ -175,9 +176,56 @@ function temple(g: BuildingMesh, P: Float32Array, a: number, b: number, mx: numb
   g.type = B.Gold; g.cyl(mx, mz, half * 0.09, top + H1 + half * 0.36, top + H1 + half * 0.7, 6, 0.02);
 }
 
+/** metres from a point to the nearest place where people walk or cars drive, negative inside it; decides what may stand on the pavement */
+function kerbGap(cx: number, cz: number) {
+  const S: number[] = [];
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const e of byChunk.get(`${cx + i}_${cz + j}`) ?? []) {
+    if (R.eFlags[e] & 16) continue; const c = R.eCls[e], w = R.eFlags[e] & 64 ? (isFoot(c) ? 1.3 : R.eWidth[e] / 20) + 0.6 : // ramps, and the ground with the pillars below a deck
+       isFoot(c) ? 0.9 : R.eWidth[e] / 20 + (c <= 3 ? 1.1 : 0.45) + 0.45; // the footpath lines of PedestrianSimulation
+    for (let k = R.eStart[e]; k < R.eStart[e + 1] - 1; k++) S.push(R.pPos[k * 2], R.pPos[k * 2 + 1], R.pPos[k * 2 + 2], R.pPos[k * 2 + 3], w);
+  }
+  const G = new Map<number, number[]>(), C = 24, key = (i: number, j: number) => (i + 5000) * 20000 + j + 5000;
+  for (let q = 0; q < S.length; q += 5) for (let i = Math.floor((Math.min(S[q], S[q + 2]) - 20) / C); i <= Math.floor((Math.max(S[q], S[q + 2]) + 20) / C); i++) for (let j = Math.floor((Math.min(S[q + 1], S[q + 3]) - 20) / C); j <= Math.floor((Math.max(S[q + 1], S[q + 3]) + 20) / C); j++) (G.get(key(i, j)) ?? G.set(key(i, j), []).get(key(i, j))!).push(q);
+  return (x: number, z: number) => {
+    let best = 99;
+    for (const q of G.get(key(Math.floor(x / C), Math.floor(z / C))) ?? []) { const dx = S[q + 2] - S[q], dz = S[q + 3] - S[q + 1], l = dx * dx + dz * dz, t = l ? Math.min(1, Math.max(0, ((x - S[q]) * dx + (z - S[q + 1]) * dz) / l)) : 0; best = Math.min(best, Math.hypot(x - S[q] - dx * t, z - S[q + 1] - dz * t) - S[q + 4]) }
+    return best;
+  };
+}
+
+/** Raised parts of one row of shops; the shader divides the wall into the same bays, so boards, awnings and goods line up with the openings. */
+function shopfront(g: BuildingMesh, ax: number, az: number, ux: number, uz: number, nx: number, nz: number, L: number, floor: number, fh: number, floors: number, type: number, rnd: () => number, gap: (x: number, z: number) => number) {
+  const bays = Math.max(1, Math.floor(L / 3.6)), sw = L / bays, y1 = floor + Math.min(3.7, fh), y0 = y1 - 0.95, P = (s: number, d: number): [number, number] => [ax + ux * s + nx * d, az + uz * s + nz * d];
+  const block = (s0: number, s1: number, d0: number, d1: number, a: number, b: number, t: number, bottom = false) => { g.type = t; const p = P((s0 + s1) / 2, (d0 + d1) / 2); g.box(p[0], p[1], ux, uz, (s1 - s0) / 2, (d1 - d0) / 2, a, b, a, bottom) };
+  if (fh > 2.7) {
+    const a = P(0, 0.17), b = P(L, 0.17); g.type = B.Board; g.wall(a[0], a[1], b[0], b[1], y0, y1, y0);
+    block(0, L, 0, 0.165, y0, y1, B.Metal, true);
+  }
+  block(0.05, L - 0.05, 0, 0.32, floor - 0.35, floor + 0.05, B.Trim);
+  for (let i = 0; i < bays; i++) {
+    const s0 = i * sw, r = rnd(), r2 = rnd(), r3 = rnd();
+    if (r < 0.42) {
+      // cloth awning on a slope, seen from both sides
+      const q = [P(s0 + 0.15, 0.17), P(s0 + sw - 0.15, 0.17), P(s0 + sw - 0.15, 1.35), P(s0 + 0.15, 1.35)], ya = y0 - 0.02, yb = y0 - 0.42, keep = g.seed; g.type = B.Awning; g.seed = (keep + i * 37) & 255;
+      for (const f of [1, -1]) { const k = g.count; q.forEach((p, m) => g.v(p[0], m < 2 ? ya : yb, p[1], nx * 0.32 * f, 0.94 * f, nz * 0.32 * f, m === 0 || m === 3 ? 0 : sw, 0, sw)); if (f > 0) { g.tri(k, k + 2, k + 1); g.tri(k, k + 3, k + 2) } else { g.tri(k, k + 1, k + 2); g.tri(k, k + 2, k + 3) } }
+      g.wall(q[3][0], q[3][1], q[2][0], q[2][1], yb - 0.16, yb, floor); g.wall(q[2][0], q[2][1], q[3][0], q[3][1], yb - 0.16, yb, floor); g.seed = keep;
+    }
+    // stock put out in front, only where people still have room to walk past
+    const m = P(s0 + sw / 2, 0.9);
+    if (r2 < 0.55 && gap(m[0], m[1]) > 0.1) {
+      const keep = g.seed; g.seed = Math.floor(r3 * 256); let s = s0 + 0.25; const end = s0 + sw * (r2 < 0.3 ? 0.42 : 0.62);
+      while (s < end) { const w = 0.5 + rnd() * 0.25, tall = rnd(); block(s, s + w, 0.36, 0.86, floor - 0.35, floor + (tall < 0.4 ? 0.62 : 0.34), B.Goods); s += w + 0.06; g.seed = (g.seed + 53) & 255 } g.seed = keep;
+    }
+  }
+  if (floors > 1 && fh > 2.6) for (let f = 1; f < Math.min(floors, 4); f++) if (rnd() < 0.45) {
+    const s = 0.3 + rnd() * (L - 0.6), y = floor + f * fh + 0.9, keep = g.seed, p = P(s, 0.6); g.seed = Math.floor(rnd() * 256); g.type = B.Blade; g.box(p[0], p[1], nx, nz, 0.42, 0.06, y, y + 0.8, y, true); g.seed = keep; block(s - 0.02, s + 0.02, 0, 0.2, y + 0.38, y + 0.42, B.Metal);
+  }
+  g.type = type;
+}
+
 /** Procedural (not surveyed) architecture: balconies, sunshades, stair heads, tanks, solar heaters. */
-function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: Uint8Array, type: number, floor: number, h: number, roofY: number, rnd: () => number, main: boolean) {
-  const seed = g.seed, home = type === B.House || type === B.Apartment, floors = Math.max(1, Math.round(h / 3.1)), fh = h / floors;
+function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: Uint8Array, type: number, floor: number, h: number, roofY: number, rnd: () => number, main: boolean, gap: (x: number, z: number) => number) {
+  const seed = g.seed, storeys = Math.max(1, Math.floor(h / 3.15 + 0.5)), fhs = h / storeys, shops = main && type >= 1, home = type === B.House || type === B.Apartment, floors = Math.max(1, Math.round(h / 3.1)), fh = h / floors;
   if ((home || type === B.Commercial || type === B.Education) && h > 5) {
     for (let k = a; k < b; k++) {
       if (!(wall[k] & 1)) continue;
@@ -188,10 +236,12 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
         g.type = t; const m = (s0 + s1) / 2;
         g.box(ax + ux * m + (nx * d) / 2, az + uz * m + (nz * d) / 2, ux, uz, (s1 - s0) / 2, d / 2, y0, y1, floor, bottom);
       };
-      const side = rnd() > 0.5, bal = home && L > 5, w = Math.min(L * 0.55, 6);
+      // shops below and homes above is the usual pattern on these streets, so low commercial blocks get balconies too
+      const flats = type === B.Commercial && h < 14 && floors > 1 && seed % 5 < 3 && L < 30;
+      const side = rnd() > 0.5, bal = (home || flats) && L > 5, w = Math.min(L * 0.55, 6);
       for (let f = 1; f < Math.min(floors, 24); f++) {
         const y = floor + f * fh;
-        if (bal && (type === B.Apartment || seed % 5 !== 0)) {
+        if (bal && (type === B.Apartment || flats || seed % 5 !== 0)) {
           const s0 = side ? 0.3 : L - w - 0.3, d = 1.05;
           slab(s0, s0 + w, d, y - 0.14, y, B.Trim);
           g.type = seed % 3 ? B.Trim : B.Railing;
@@ -201,7 +251,9 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
           if (r1 - r0 > 1) slab(r0, r1, 0.45, y - 0.75, y - 0.67, B.Trim);
         } else if (floors < 9) slab(0.3, L - 0.3, 0.45, y - 0.75, y - 0.67, B.Trim);
       }
-      if (main && wall[k] & 2 && type === B.Commercial && seed % 3 !== 1) slab(0.2, L - 0.2, 1.1, floor + 2.75, floor + 2.85, B.Awning);
+      // outdoor units of air conditioners, and signs of offices, clinics and tuition centres on the upper floors
+      for (let f = 1; f < Math.min(floors, 6); f++) if (rnd() < (home ? 0.18 : 0.5)) { const s = 0.8 + rnd() * (L - 1.6), y = floor + f * fh + 0.12; slab(s - 0.42, s + 0.42, 0.34, y, y + 0.58, B.TankWhite); slab(s - 0.27, s + 0.17, 0.36, y + 0.07, y + 0.5, B.Railing) }
+      if (shops && wall[k] & 2 && L >= 2.4) shopfront(g, ax, az, ux, uz, nx, nz, L, floor, fhs, floors, type, rnd, gap);
     }
   }
   if (type === B.Industrial || type === B.Temple || type === B.Mosque || type === B.Station) return;
@@ -242,6 +294,59 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
       g.type = B.TankWhite; g.box(p[0], p[1] - 0.75, 1, 0, 1, 0.22, y + 0.9, y + 1.35);
     }
   }
+}
+
+/** kinds of loose things on the pavement: half length along the kerb, half depth away from it */
+const PROP: [number, number][] = [[0.36, 0.95], [2.2, 0.9], [1.05, 0.7], [0.95, 0.75], [1.0, 0.35], [0.5, 0.3], [0.45, 0.35], [1.35, 0.7], [0.7, 0.5]];
+/** Things that stand on the open ground between the walking line and the buildings: x, z, yaw, kind, tint. Placed by rule, not surveyed. */
+function props(A: Arrays, cx: number, cz: number) {
+  const x0 = cx * CH, z0 = cz * CH, P = A.bPos, W: number[] = [], out: number[] = [], C = 8, gap = kerbGap(cx, cz), rnd = rand((cx + 900) * 7919 + (cz + 900) * 104729), key = (i: number, j: number) => (i + 50) * 1000 + j + 50;
+  const walls = new Map<number, number[]>(), solid = new Map<number, number[]>(), put = (m: Map<number, number[]>, k: number, v: number) => void (m.get(k) ?? m.set(k, []).get(k)!).push(v);
+  const boxes: [number, number, number, number, number, number][] = [];
+  for (let i = 0; i < A.bType.length; i++) {
+    const a = A.bRingV[A.bRing[i]], b = A.bRingV[A.bRing[i] + 1]; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let k = a; k < b; k++) {
+      const q = k + 1 === b ? a : k + 1, x = P[k * 2] / 50, z = P[k * 2 + 1] / 50, X = P[q * 2] / 50, Z = P[q * 2 + 1] / 50; u0 = Math.min(u0, x); u1 = Math.max(u1, x); v0 = Math.min(v0, z); v1 = Math.max(v1, z);
+      const w = W.length; W.push(x, z, X, Z, A.bMain[i] && A.bWall[k] & 2 ? 1 : 0); for (let m = Math.floor((Math.min(x, X) - 4) / C); m <= Math.floor((Math.max(x, X) + 4) / C); m++) for (let n = Math.floor((Math.min(z, Z) - 4) / C); n <= Math.floor((Math.max(z, Z) + 4) / C); n++) put(walls, key(m, n), w);
+    }
+    boxes.push([u0, u1, v0, v1, a, b]); for (let m = Math.floor(u0 / C); m <= Math.floor(u1 / C); m++) for (let n = Math.floor(v0 / C); n <= Math.floor(v1 / C); n++) put(solid, key(m, n), i);
+  }
+  const L = new Float32Array(P.length); for (let i = 0; i < L.length; i++) L[i] = P[i] / 50;
+  let shop = 0;
+  /** distance to the nearest wall, -1 inside a building */
+  const wall = (x: number, z: number) => {
+    const k = key(Math.floor(x / C), Math.floor(z / C)); for (const i of solid.get(k) ?? []) { const b = boxes[i]; if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && inRing(x, z, L, b[4], b[5])) return -1 }
+    let best = 4; for (const w of walls.get(k) ?? []) { const dx = W[w + 2] - W[w], dz = W[w + 3] - W[w + 1], l = dx * dx + dz * dz || 1, t = Math.min(1, Math.max(0, ((x - W[w]) * dx + (z - W[w + 1]) * dz) / l)), d = Math.hypot(x - W[w] - dx * t, z - W[w + 1] - dz * t); if (d < best) { best = d; shop = W[w + 4] } } return best;
+  };
+  const posts = new Map<number, number[]>(), T = A.tPos, Q = A.lamp; let taken: number[] = [];
+  const post = (x: number, z: number, r: number) => { taken.push(x, z, r); for (let m = -1; m <= 1; m++) for (let n = -1; n <= 1; n++) put(posts, key(Math.floor(x / C) + m, Math.floor(z / C) + n), taken.length - 3) };
+  for (let i = 0; i < T.length; i += 2) post(T[i] / 50, T[i + 1] / 50, 0.45); for (let i = 0; i < Q.length; i += 5) post(Q[i], Q[i + 1], 0.3);
+  const free = (x: number, z: number, r: number) => (posts.get(key(Math.floor(x / C), Math.floor(z / C))) ?? []).every((k) => Math.hypot(taken[k] - x, taken[k + 1] - z) > taken[k + 2] + r);
+  /** true when the whole rectangle is on open ground */
+  const fits = (x: number, z: number, ux: number, uz: number, a: number, d: number) => {
+    if (x < a || z < a || x > CH - a || z > CH - a || !free(x, z, Math.hypot(a, d) * 0.9)) return false;
+    for (const [i, j] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]]) { const X = x + ux * a * i - uz * d * j, Z = z + uz * a * i + ux * d * j; if (gap(x0 + X, z0 + Z) < 0.1 || wall(X, Z) < 1.05) return false } return true;
+  };
+  const place = (x: number, z: number, ux: number, uz: number, k: number, yaw: number, turn = false) => { const [a, d] = turn ? [PROP[k][1], PROP[k][0]] : PROP[k]; if (!fits(x, z, ux, uz, a, d)) return false; out.push(x, z, yaw, k, rnd()); post(x, z, Math.min(a, d) + 0.15); return true };
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of byChunk.get(`${cx + i}_${cz + j}`) ?? []) {
+    const c = R.eCls[e]; if (isFoot(c) || c > 7 || R.eFlags[e] & (16 | 64)) continue; const f = frame(e), len = f.cum[f.n - 1], half = R.eWidth[e] / 20 + (c <= 3 ? 1.1 : 0.45) + 0.6; if (len < 14) continue;
+    const ends = [nodeDeg[R.eA[e]] > 2 ? nodeHalf[R.eA[e]] + 4 : 1, len - (nodeDeg[R.eB[e]] > 2 ? nodeHalf[R.eB[e]] + 4 : 1)];
+    for (const side of [-1, 1]) for (let row = 0; row < (c <= 5 ? 4 : 2); row++) for (let s = ends[0] + rnd() * 5, k = 0; s < ends[1]; ) {
+      while (k < f.n - 2 && f.cum[k + 1] < s) k++;
+      const t = (s - f.cum[k]) / (f.cum[k + 1] - f.cum[k] || 1), dx0 = f.X(k + 1) - f.X(k), dz0 = f.Z(k + 1) - f.Z(k), l = Math.hypot(dx0, dz0) || 1, ux = dx0 / l, uz = dz0 / l, nx = -uz * side, nz = ux * side, bx = f.X(k) + dx0 * t - x0, bz = f.Z(k) + dz0 * t - z0;
+      if (bx < -30 || bz < -30 || bx > CH + 30 || bz > CH + 30) { s += 12; continue }
+      const spot = (d: number, o = 0): [number, number] => [bx + nx * (half + row * 3.6 + d) + ux * o, bz + nz * (half + row * 3.6 + d) + uz * o], out2 = Math.atan2(nx, nz), along = Math.atan2(ux, uz);
+      const here = spot(1); shop = 0; const near = wall(here[0], here[1]), busy = near < 4 && shop ? 1 : 0, r = rnd(); if (near < 0) { s += 3; continue }
+      if (r < (busy ? 0.55 : 0.2)) {
+        // two-wheelers park side by side, noses to the street
+        const n = busy ? 3 + Math.floor(rnd() * 7) : 1 + Math.floor(rnd() * 2); let done = 0; for (let q = 0; q < n; q++) { const p = spot(1.0, q * 0.82), lean = (rnd() - 0.5) * 0.3; if (place(p[0], p[1], ux, uz, 0, out2 + Math.PI + 0.25 + lean)) done++; else if (q === 0) { const p2 = spot(0.42); if (place(p2[0], p2[1], ux, uz, 0, along + lean * 0.4, true)) done++; break } } s += 0.82 * Math.max(1, done) + 1.5 + rnd() * (busy ? 5 : 16);
+      } else {
+        const v = rnd(), k2 = busy ? (v < 0.24 ? 2 : v < 0.4 ? 3 : v < 0.6 ? 1 : v < 0.74 ? 7 : v < 0.8 ? 4 : v < 0.88 ? 8 : v < 0.95 ? 6 : 5) : v < 0.46 ? 1 : v < 0.54 ? 7 : v < 0.6 ? 4 : v < 0.67 ? 2 : v < 0.73 ? 3 : v < 0.92 ? 8 : v < 0.96 ? 5 : 6, d = PROP[k2][1], p = spot(d + 0.02 + rnd() * 0.2), car = k2 === 1 || k2 === 7;
+        const ok = place(p[0], p[1], ux, uz, k2, car ? along + (rnd() < 0.85 ? (side > 0 ? Math.PI : 0) : side > 0 ? 0 : Math.PI) : out2 + Math.PI); s += (ok ? PROP[k2][0] * 2 : 1) + 1.4 + rnd() * (busy ? 4.5 : 15);
+      }
+    }
+  }
+  return new Float32Array(out);
 }
 
 const SUNK = new Set<number>([M.Road, M.Water]);
@@ -373,7 +478,7 @@ self.onmessage = async (ev: MessageEvent<WorkerInit | WorkerJob>) => {
       const b = buildings(A, m.cx, m.cz, false);
       const c = (k: string) => A[k].slice();
       result = {
-        ...ground(A, m.cx, m.cz, `${m.cx}_${m.cz}`), buildings: b.mesh, trees: { pos: c('tPos'), h: c('tH'), kind: c('tKind') }, lamps: c('lamp'),
+        ...ground(A, m.cx, m.cz, `${m.cx}_${m.cz}`), buildings: b.mesh, trees: { pos: c('tPos'), h: c('tH'), kind: c('tKind') }, lamps: c('lamp'), props: props(A, m.cx, m.cz),
         meta: { base: b.base, centre: b.centre, type: c('bType'), h: c('bH'), hs: c('bHs'), lev: c('bLev'), src: c('bSrc'), osm: c('bOsm'), name: c('bName'), lm: c('bLm'), ring: c('bRing'), ringV: c('bRingV'), pos: c('bPos') },
       };
     } else result = { buildings: buildings(A, m.cx, m.cz, true).mesh, kerbs: kerbs(A, m.cx, m.cz) };
@@ -386,7 +491,7 @@ self.onmessage = async (ev: MessageEvent<WorkerInit | WorkerJob>) => {
 
 export type ChunkResult = {
   ground: import('./meshBuilder').BuiltMesh; marks: import('./meshBuilder').MarksBuilt; buildings: import('./meshBuilder').BuiltMesh;
-  trees: { pos: Int16Array; h: Uint8Array; kind: Uint8Array }; lamps: Float32Array;
+  trees: { pos: Int16Array; h: Uint8Array; kind: Uint8Array }; lamps: Float32Array; props: Float32Array;
   meta: { base: Float32Array; centre: Float32Array; type: Uint8Array; h: Uint16Array; hs: Uint8Array; lev: Uint8Array; src: Uint8Array; osm: Float64Array; name: Uint32Array; lm: Uint8Array; ring: Uint32Array; ringV: Uint32Array; pos: Int16Array };
 };
 export type DetailResult = { buildings: import('./meshBuilder').BuiltMesh; kerbs: import('./meshBuilder').BuiltMesh };

@@ -81,7 +81,9 @@ vec3 satAt(vec2 xz){ return texture2D(uSat, vec2((xz.x - uSatRect.x) * uSatRect.
 
 def tidy(src):
     """spells out the few things that only make sense inside three.js"""
-    return (src.replace("length(vW - cameraPosition)", "uDist").replace("(viewMatrix * vec4(rip.x, 0., rip.y, 0.)).xyz", "vec3(rip.x, 0., rip.y)"))
+    return (src.replace("length(vW - cameraPosition)", "uDist").replace("(viewMatrix * vec4(rip.x, 0., rip.y, 0.)).xyz", "vec3(rip.x, 0., rip.y)")
+            .replace("vec2 gx = vec2(dFdx(u), dFdx(v)), gy = vec2(dFdy(u), dFdy(v));", "vec2 gx = vec2(0.), gy = vec2(0.);").replace("normalize(vW - cameraPosition)", "uView")
+            .replace("textureGrad(uShop, ", "texture2D(uShop, ").replace(", gx * vec2(.25, .0625), gy * vec2(.25, .0625))", ")").replace(", gx * vec2(.25, .125), gy * vec2(.25, .125))", ")"))
 
 
 class Store:
@@ -142,12 +144,19 @@ class Mat:
                 nz = N.new("ShaderNodeSeparateXYZ")
                 N.link(geo.outputs["True Normal"], nz.inputs[0])
                 e["vWN"] = V(3, [nz.outputs[0], nz.outputs[2], N.s("*", nz.outputs[1], -1.0)])
+            if "cameraPosition)" in patch["color"]:
+                view = N.new("ShaderNodeSeparateXYZ")
+                N.link(geo.outputs["Incoming"], view.inputs[0])
+                nz = N.new("ShaderNodeSeparateXYZ")
+                N.link(geo.outputs["True Normal"], nz.inputs[0])
+                e["uFace"] = V(3, [nz.outputs[0], nz.outputs[2], N.s("*", nz.outputs[1], -1.0)])
+                e["uView"] = V(3, [N.s("*", view.outputs[0], -1.0), N.s("*", view.outputs[2], -1.0), view.outputs[1]])
             for k, (kind, name_, n) in (attrs or {}).items():
                 e[k] = self.attr(name_, n, kind)
             e.update({k: (v if isinstance(v, V) else num(v)) for k, v in (env or {}).items()})
             # how many metres one pixel covers here
             pix = N.s("*", dist, self.scene("pixel"))
-            S = Shader(N, e, {"uNoise": self.noise, "uSat": self.sat, "uLeafT": self.leaf}, V(1, [pix]))
+            S = Shader(N, e, {"uNoise": self.noise, "uSat": self.sat, "uLeafT": self.leaf, "uShop": self.shop}, V(1, [pix]))
             for src in (COMMON, patch["fragHead"], patch["color"], patch.get("rough") or "", patch.get("emissive") or ""):
                 S.include(tidy(src))
             out = {k: S.env[k] for k in out}
@@ -199,6 +208,9 @@ class Mat:
     def sat(self, uv):
         o = self.N.once(("sat", self.N.vector(uv)), lambda: self.image("sat", uv, "EXTEND").outputs[0])
         return V(4, vec=o)
+
+    def shop(self, uv):
+        return V(4, vec=self.image("shop", uv, "EXTEND").outputs[0])
 
     def leaf(self, uv):
         t = self.image("leaf", uv, "CLIP")
@@ -512,7 +524,10 @@ class Shot:
         for k in ids:
             t, w = divmod(int(k), 8)
             fold = {"vD": None, "vWN": V(3, [0.0, 1.0, 0.0] if w == 1 else [1.0, 0.0, 0.0])}
+            t0 = time.time()
             mats.append(self.wall(t, w, fold))
+            if time.time() - t0 > 3:
+                log(f"building surface {t}.{w}: {len(mats[-1].node_tree.nodes)} nodes in {time.time() - t0:.0f} s")
         mesh("buildings", swap(p), tri.ravel(), mats, np.searchsorted(ids, key), {"bU": uv, "bD": np.stack([d[:, 1], d[:, 2], info[:, 1]], 1).astype(np.float32)})
         log(f"buildings: {len(tri)} triangles, {len(ids)} materials")
 
@@ -524,6 +539,8 @@ class Shot:
             src = src.replace("float shop = shopw * mainR *", "float shop = 0. *")
         if w in (2, 4):
             src = src.replace("float glassy = type == 7. ? step(9., H) : (type == 2. && H > 14. && h11(seed * 7.7) > .45) ? 1. : 0.;", "float glassy = 0.;")
+        # the shop rooms need the way the wall really faces; everywhere else a fixed direction lets the roof branch fold away
+        src = src.replace("dot(vd, vWN)", "dot(vd, uFace)").replace("vWN.x * vd.z - vWN.z * vd.x", "uFace.x * vd.z - uFace.z * vd.x")
         P["color"] = src.replace("float type = floor(vD.x + .5), seed = floor(vD.y + .5), fl = floor(vD.z + .5), H = floor(vInfo.y + .5) * .1;", f"float type = {t}., seed = floor(bD.x + .5), fl = floor(bD.y + .5), H = floor(bD.z + .5) * .1;")
         assert P["color"] != src
         fold = {"vWN": fold["vWN"], "vInfo": V(2, [0.0, 0.0])}
@@ -610,6 +627,12 @@ class Shot:
             src, m = self.model(name, prop, [("aCol", 4)]), from16(S[f"{name}/m"])
             keep, dist = self.view.sees(m[:, 3], 8.0, 80)
             scatter(name + "s", src, to_blender(m[keep & (dist < (1400 if name == "lamp" else 700))]))
+        for name in ("cart", "kiosk", "bench", "electric", "bins", "planter"):
+            if f"{name}/m" not in S or not len(S[f"{name}/m"]):
+                continue
+            src, m = self.model(name, prop, [("aCol", 4)]), from16(S[f"{name}/m"])
+            keep, dist = self.view.sees(m[:, 3], 3.0, 40)
+            scatter(name + "s", src, to_blender(m[keep & (dist < 500)]))
         self.night = UNIFORMS["uNight"] > 0.02
         # signal lenses change colour while the shot runs
         m = from16(S["bulb/m"])
@@ -649,17 +672,18 @@ class Shot:
     def agents(self):
         P = dict(self.patch("vehicle"))
         P["color"] = P["color"].replace("vC.rgb", "vC").replace("vC.a", "vCw").replace("vC.r ", "vC.x ").replace("diffuseColor.rgb : vC", "iCol : vC")
-        at = {"vC": ("GEOMETRY", "aCol", 3), "vCw": ("GEOMETRY", "aColW", 1), "vS": ("INSTANCER", "st", 3), "vL": ("GEOMETRY", "aL", 3), "iCol": ("INSTANCER", "col", 3)}
+        P["color"] = P["color"].replace("vS.w", "vSw")
+        at = {"vC": ("GEOMETRY", "aCol", 3), "vCw": ("GEOMETRY", "aColW", 1), "vS": ("INSTANCER", "st", 3), "vSw": ("INSTANCER", "lit", 1), "vL": ("GEOMETRY", "aL", 3), "iCol": ("INSTANCER", "col", 3)}
         mats = [Mat(f"vehicle part {k}", dict(P, color=P["color"].replace("float p = floor(vCw + .5);", f"float p = {k}.;")), self.mats["vehicle"], None, at).m for k in range(6)]
         none = np.zeros((0, 4, 4), np.float32)
         self.veh = []
-        for k in range(7):
+        for k in range(9 if "veh8/position" in self.S else 7):  # 7 and 8: autos and two-wheelers parked with nobody on them
             src = self.model(f"veh{k}", mats[0], [("aCol", 4)], local=True)
             part = np.floor(self.S[f"veh{k}/aCol"].reshape(-1, 4)[::3, 3] + 0.5).astype(np.int32)
             for m in mats[1:]:
                 src.data.materials.append(m)
             src.data.polygons.foreach_set("material_index", part)
-            self.veh.append(scatter(f"vehicles {k}", src, none, {}, {"st": np.zeros((0, 3)), "col": np.zeros((0, 3))}))
+            self.veh.append(scatter(f"vehicles {k}", src, none, {"lit": np.zeros(0)}, {"st": np.zeros((0, 3)), "col": np.zeros((0, 3))}))
         P = dict(self.patch("train"))
         P["color"] = P["color"].replace("diffuseColor.rgb;", "iCol;", 1)
         tm = Mat("train", P, self.mats["train"], None, {"vL": ("GEOMETRY", "aL", 3), "vN2": ("GEOMETRY", "aN", 3), "vE": ("INSTANCER", "end", 1), "iCol": ("INSTANCER", "col", 3)}).m
@@ -830,7 +854,7 @@ class Shot:
             c, a = D[f"{n}/veh/c"].reshape(-1, 3), D[f"{n}/veh/a"].reshape(-1, 4)
             for t, ob in enumerate(self.veh):
                 on = k == t
-                place(ob, m[on], None, {"st": a[on, :3], "col": c[on]})
+                place(ob, m[on], {"lit": a[on, 3]}, {"st": a[on, :3], "col": c[on]})
             place(self.train, to_blender(D[f"{n}/train/m"]), {"end": D[f"{n}/train/a"]}, {"col": D[f"{n}/train/c"].reshape(-1, 3)})
             self.walk(n)
             if self.beam:

@@ -7,7 +7,9 @@
 | Building footprints | OpenStreetMap, Google Open Buildings, Microsoft (conflated by Overture Maps 2026-12-16) | Real |
 | Building heights | OSM `height` (76), OSM `building:levels` (476), Google Open Buildings 2.5D 2023 (114,972) | Real, measured heights are typically within 1 to 2 m for low-rise and too low for towers |
 | Remaining heights (8,587) | Random, 1 to 3 floors | Generated. The building panel says so |
-| Windows, balconies, paint, shopfronts, tanks | Shader and worker geometry | Generated |
+| Windows, balconies, paint, tanks | Shader and worker geometry | Generated |
+| Shop names, signs and goods | Drawn by `src/world/shopSheet.ts` | Invented. They do not show which business is really there; search and the building panel use the real mapped places |
+| Parked vehicles, carts, tea shops, planters, benches, bins | Placed by rule in `src/workers/chunk.worker.ts`, clear of buildings, lanes and walking lines | Generated |
 | Road centrelines, names, one-way, bridges, turn bans | OSM via Overture | Real |
 | Road widths | Class default, narrowed to the real gap between footprints | Estimated. Where a footprint still stands inside the lane, traffic and routes steer round it |
 | Flyover height | 6.2 m per OSM level, 7% ramps | Estimated; position and extent are real |

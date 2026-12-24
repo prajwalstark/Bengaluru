@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shopSheet } from './shopSheet';
 
 /** Uniforms every city material shares; lighting and weather write to these once per frame. */
 export const U = {
@@ -9,6 +10,7 @@ export const U = {
   uSat: { value: null as THREE.Texture | null },
   uSatRect: { value: new THREE.Vector4() }, // x0, z0, 1/width, 1/depth
   uNoise: { value: null as THREE.Texture | null },
+  uShop: { value: null as THREE.Texture | null }, // shop signs and interiors, see shopSheet.ts
   uDrape: { value: 0 }, // 1 = Sentinel-2 imagery draped over ground and roofs
   uRefl: { value: null as THREE.Texture | null },
   uReflOn: { value: 0 },
@@ -31,6 +33,7 @@ function noiseTexture(size = 256) {
 }
 export function initMaterials(satUrl: string, rect: [number, number, number, number]) {
   U.uNoise.value = noiseTexture();
+  U.uShop.value = shopSheet();
   const t = new THREE.TextureLoader().load(satUrl);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -40,7 +43,7 @@ export function initMaterials(satUrl: string, rect: [number, number, number, num
 
 const COMMON = /* glsl */ `
 uniform float uTime, uNight, uWet, uRain, uReflOn, uDrape;
-uniform sampler2D uSat, uNoise, uRefl;
+uniform sampler2D uSat, uNoise, uRefl, uShop;
 uniform vec4 uSatRect; uniform vec2 uReflSize;
 float h11(float p){ p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -91,12 +94,14 @@ export const groundMaterial = patchStandard(
         c = mix(vec3(.082, .083, .088), vec3(.125, .122, .118), n2) * (.82 + .36 * n1);
         float patchy = smoothstep(.60, .63, vn(floor(P / 3.1) * 7.3)) * step(.45, n2);
         c = mix(c, c * .66, patchy * .7); c += (n3 - .5) * .018;
+        // hairline cracks sealed with tar
+        c *= 1. - .38 * (1. - smoothstep(.0, .022, abs(vn(P * .55 + n1 * .5 + 20.) - .5))) * step(.5, n2) * (1. - smoothstep(18., 70., dist));
         gRough = .88;
         gPuddle = smoothstep(.50, .62, fbm(P * .35 + 3.));
       } else if (m == 2.) {
         vec2 t = P / .6; vec2 f = abs(fract(t) - .5); float j = smoothstep(.44, .49, max(f.x, f.y)) * (1. - smoothstep(12., 45., dist));
         c = mix(vec3(.30, .28, .26), vec3(.38, .345, .31), h21(floor(t))) * (.75 + .4 * n1); c = mix(c, c * .5, j);
-        c = mix(c, vec3(.33, .24, .19), smoothstep(.55, .75, n2) * .5); gRough = .9; gPuddle = smoothstep(.6, .7, fbm(P * .5)) * .5;
+        c = mix(c, vec3(.33, .24, .19), smoothstep(.55, .75, n2) * .5); c *= 1. - .30 * smoothstep(.60, .72, vn(P * .9 + 51.)) - .5 * smoothstep(.80, .84, vn(P * 3.7 + 13.)) * (1. - smoothstep(20., 60., dist)); gRough = .9; gPuddle = smoothstep(.6, .7, fbm(P * .5)) * .5;
       } else if (m == 3. || m == 4.) {
         c = mix(vec3(.055, .105, .03), vec3(.13, .165, .055), n1); c = mix(c, vec3(.25, .17, .10), smoothstep(.58, .74, n2) * (m == 3. ? .6 : .3));
         if (m == 4.) c *= .7; c = mix(c, sat * .55, .25 + .4 * far);
@@ -111,7 +116,9 @@ export const groundMaterial = patchStandard(
       } else if (m == 10.) { c = vec3(.36, .35, .335) * (.75 + .4 * n1) * (.9 + .15 * vn(vec2(vW.x + vW.z, vW.y * .2) * 3.)); gRough = .85;
       } else if (m == 11.) { float s = step(.5, fract((P.x + P.y) * .7)); c = mix(vec3(.035), vec3(.62, .5, .08), s) * (.65 + .5 * n1); c = mix(c, vec3(.3, .28, .25), smoothstep(.45, .6, n2));
       } else if (m == 12.) { c = vec3(.40, .39, .37) * (.7 + .45 * fbm(vec2(P.x + P.y, vW.y) * 2.)); gRough = .85;
-      } else { c = mix(vec3(.25, .20, .155), vec3(.33, .285, .235), n1) * (.72 + .5 * n2); c = mix(c, vec3(.29, .28, .265), smoothstep(.42, .58, vn(P * .5 + 31.))); c = mix(c, sat * .7, .25 + .35 * far); }
+      } else { c = mix(vec3(.25, .20, .155), vec3(.33, .285, .235), n1) * (.72 + .5 * n2); // trodden earth, broken concrete and damp stains, instead of one even colour
+        float slab = smoothstep(.40, .50, vn(P * .23 + 31.)); vec2 sf = abs(fract(P / 2.4) - .5); vec3 con = vec3(.27, .262, .245) * (.76 + .42 * n1) * (1. - .4 * smoothstep(.475, .492, max(sf.x, sf.y)) * (1. - smoothstep(15., 60., dist))); c = mix(c, con, slab);
+        c *= 1. - .34 * smoothstep(.56, .74, vn(P * .7 + 77.)); c = mix(c, vec3(.15, .155, .075), smoothstep(.55, .9, fbm(P * 2.6 + 5.)) * (1. - slab) * .55); c += (n3 - .5) * .03 * (1. - smoothstep(10., 40., dist)); c = mix(c, sat * .7, .25 + .35 * far); }
       if (m != 5.) c = mix(c, c * mix(.75, 1.3, clamp(satL * 1.6, 0., 1.)), .35 * far);
       float wet = uWet * (m == 5. ? 0. : 1.);
       c *= mix(1., (m == 1. || m == 2. || m == 8.) ? .52 : .7, wet);
@@ -175,6 +182,9 @@ vec3 signPaint(float s){
   if (i < 5.) return vec3(.65, .62, .58); if (i < 6.) return vec3(.04, .04, .05); if (i < 7.) return vec3(.45, .05, .30); return vec3(.75, .20, .02);
 }
 float bar(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }
+// the sheet is read with explicit gradients, because its cells jump at every shop and would otherwise show seams
+vec3 signAt(float id, vec2 p, vec2 gx, vec2 gy){ vec2 o = vec2(mod(id, 4.), 7. - floor(id * .25)); return textureGrad(uShop, (o + clamp(p, .006, .994)) * vec2(.25, .0625) + vec2(0., .5), gx * vec2(.25, .0625), gy * vec2(.25, .0625)).rgb; }
+vec3 goodsAt(float id, vec2 p, vec2 gx, vec2 gy){ vec2 o = vec2(mod(id, 4.), 3. - floor(id * .25)); return textureGrad(uShop, (o + clamp(p, .006, .994)) * vec2(.25, .125), gx * vec2(.25, .125), gy * vec2(.25, .125)).rgb; }
 `;
 export const buildingMaterial = (uid: number) =>
   patchStandard(
@@ -188,6 +198,7 @@ export const buildingMaterial = (uid: number) =>
       float type = floor(vD.x + .5), seed = floor(vD.y + .5), fl = floor(vD.z + .5), H = floor(vInfo.y + .5) * .1;
       float street = mod(fl, 2.), shopw = step(2., mod(fl, 4.)), mainR = step(4., fl);
       float dist = length(vW - cameraPosition), u = vUv3.x, v = vUv3.y, L = vUv3.z;
+      vec2 gx = vec2(dFdx(u), dFdx(v)), gy = vec2(dFdy(u), dFdy(v));
       vec3 c; bRough = .88; bMetal = 0.; bGlow = vec3(0.);
       vec3 paint = wallPaint(seed); float g1 = fbm(vec2(u * 1.3 + seed, v * .8) * 1.5);
       if (type >= 20.) {
@@ -196,7 +207,21 @@ export const buildingMaterial = (uid: number) =>
         else if (type < 23.5) { c = vec3(.015, .03, .07); bRough = .12; } else if (type < 24.5) { float b = step(.72, fract((u) * 7.)); c = mix(vec3(.05), vec3(.32), b); bRough = .5; }
         else if (type < 25.5) { float t = fract(v * 1.7), k = floor(u * 1.6) + floor(v * 1.7) * 7.; c = mix(vec3(.78, .70, .52), mix(vec3(.70, .22, .16), mix(vec3(.10, .38, .50), vec3(.82, .62, .12), step(.6, h11(k + seed))), step(.35, h11(k * 1.7))), bar(fract(u * 1.6), .18, .82, .05) * bar(t, .2, .8, .06) * (1. - smoothstep(70., 260., dist))); c *= .8 + .3 * g1; bGlow = c * uNight * .12; }
         else if (type < 26.5) { c = vec3(.83, .56, .16); bRough = .25; bMetal = .9; }
-        else if (type < 27.5) { c = signPaint(seed + 3.) * .8; } else { c = vec3(.42, .45, .47) * (.8 + .3 * vn(vW.xz * 8.)); bRough = .45; bMetal = .5; }
+        else if (type < 27.5) { c = mix(signPaint(seed + 3.), vec3(.78, .76, .70), step(.5, fract(u * 1.6)) * step(.45, h11(seed * 1.9))) * (.75 + .25 * g1); bRough = .9; }
+        else if (type > 28.5 && type < 29.5) {
+          // projecting board: the trade picture and a strip of its colour
+          float id = floor(h11(seed * 5.3) * 31.99); vec2 sz = vec2(max(L, .05), .8);
+          c = L < .3 ? vec3(.25) : signAt(id, vec2((1. - u / sz.x) * .235, v / sz.y), gx * vec2(.235, 1.) / sz, gy * vec2(.235, 1.) / sz); bGlow = c * uNight * .55; bRough = .45;
+        } else if (type > 29.5 && type < 30.5) {
+          // sign board standing proud of the wall, one name per shop bay
+          float sw = L / max(1., floor(L / 3.6)), si = floor(u / sw), k = h21(vec2(si + seed, seed * 2.)); vec2 sz = vec2(sw, .95);
+          c = signAt(floor(k * 31.99), vec2(1. - fract(u / sw), v / .95), gx / sz, gy / sz); bGlow = c * uNight * step(.12, h11(k * 91.)) * .75; bRough = .42;
+        } else if (type > 30.5 && type < 31.5) {
+          // crates of goods on the pavement; vUv3.z is zero on the top face
+          vec2 q = L > .01 ? vec2(u, v) : vW.xz; vec2 g = floor(q * 11.); vec3 good = mix(signPaint(floor(seed * .5) + floor(q.x * 1.6)), vec3(.62, .30, .04), .35);
+          vec2 f = fract(q * 11.) - .5; float blob = 1. - smoothstep(.12, .3, dot(f, f)); c = L > .01 ? mix(vec3(.24, .16, .09), vec3(.36, .25, .14), step(.22, fract(v * 7.))) * (.8 + .4 * g1) : mix(vec3(.05, .04, .03), good * (.7 + .6 * h21(g + seed)), blob); bRough = .7;
+        }
+        else { c = vec3(.42, .45, .47) * (.8 + .3 * vn(vW.xz * 8.)); bRough = .45; bMetal = .5; }
       } else if (abs(vWN.y) > .5) {
         float s2 = h11(seed * 2.3), n = fbm(vW.xz * .9 + seed);
         vec3 sat = satAt(vW.xz);
@@ -239,18 +264,27 @@ export const buildingMaterial = (uid: number) =>
           float dmask = bar(fx, wb * .5 - .5, wb * .5 + .5, aw) * bar(v, 0., 2.15, av) * door; win *= 1. - door;
           float frame = win - bar(fx, wb * (.5 - ww) + .07, wb * (.5 + ww) - .07, aw) * bar(fy, y0 + .07, y1 - .07, av) * win;
           float grill = (type < 1.5 ? 1. : 0.) * smoothstep(.62, .8, abs(fract(fx * 5.) - .5) * 2.) * (1. - smoothstep(14., 40., dist));
-          vec3 wc = mix(glass, vec3(.42, .40, .37), max(frame * .8, grill * .35));
+          // two or three sashes, and a curtain or blind drawn part of the way across in about half of the windows
+          float sx = (fx - wb * (.5 - ww)) / max(wb * ww * 2., .1), ns = wb * ww * 2. > 1.5 ? 3. : 2., mul = smoothstep(.045 + aw, .02, abs(fract(sx * ns + .5) - .5) * wb * ww * 2. / ns) * step(.12, sx) * step(sx, .88) * (1. - smoothstep(40., 110., dist)); frame = max(frame, mul * win);
+          float cur = step(.5, h11(r * 53.)) * step(h11(r * 17.) < .5 ? sx : 1. - sx, .25 + .45 * h11(r * 29.)); vec3 cloth = mix(vec3(.36, .33, .28), wallPaint(floor(r * 97.)) * .8, step(.5, h11(r * 71.))) * (.72 + .28 * sin(sx * 70.) * (1. - smoothstep(8., 30., dist)));
+          vec3 wc = mix(mix(glass, cloth * .42, cur), vec3(.42, .40, .37), max(frame * .8, grill * .35));
           c = mix(c, wc, win); bRough = mix(bRough, .12, win * (1. - frame)); bGlow = lamp * lit * win * (1. - frame) * (.5 + .35 * h11(r * 5.));
           c = mix(c, mix(vec3(.16, .07, .03), vec3(.22, .20, .17), h11(seed * 6.)), dmask);
           float band = (1. - smoothstep(.10, .16, abs(fy - .06))) * step(.5, fi) * (1. - smoothstep(60., 220., dist)); c = mix(c, c * .72, band * .6);
           if (shop > .5) {
-            float sw = L / max(1., floor(L / 3.6)), si = floor(u / sw), su = fract(u / sw) * sw, k = h21(vec2(si + seed, seed * 2.));
-            float open = step(.22, k), board = bar(v, 2.75, min(3.7, fh), av), pil = 1. - bar(su, .14, sw - .14, aw);
-            vec3 inside = mix(vec3(.09, .08, .07), vec3(.26, .22, .17), vn(vec2(u * 5. + si * 9., v * 6.))); inside = mix(inside, signPaint(k * 60. + floor(u * 3.)) * .5, step(.55, vn(vec2(floor(u * 3.), floor(v * 3.) + si) * 5.)));
-            vec3 shutter = vec3(.33, .36, .38) * (.75 + .25 * sin(v * 42.) * (1. - smoothstep(10., 30., dist))); vec3 fr = mix(shutter, inside, open);
-            vec3 sg = signPaint(k * 255. + si); float glyph = bar(v, 2.98, 3.42, av) * step(.32, h11(floor(u * 5.5) + si * 31. + seed)) * bar(su, .5, sw - .5, aw) * (1. - smoothstep(35., 120., dist));
-            c = mix(fr, paint * .8, pil); c = mix(c, mix(sg, vec3(.9), glyph), board);
-            bGlow = uNight * (mix(vec3(0.), vec3(1., .82, .58) * (.35 + inside), open) * (1. - pil) * (1. - board) * .55 + board * mix(sg, vec3(1.), glyph) * step(.3, k) * .8); bRough = .6;
+            float sw = L / max(1., floor(L / 3.6)), si = floor(u / sw), su = fract(u / sw) * sw, k = h21(vec2(si + seed, seed * 2.)), id = floor(k * 31.99);
+            float open = step(.14, h11(k * 77. + .3)), bt = min(3.7, fh), bb = fh > 2.7 ? bt - .95 : bt, board = bar(v, bb, bt, av), pil = 1. - bar(su, .14, sw - .14, aw);
+            // look through the opening into a room 2.4 m deep: back wall, side shelves, tiled floor and a lit ceiling
+            vec3 vd = normalize(vW - cameraPosition); float dn = max(-dot(vd, vWN), .03), du = vWN.x * vd.z - vWN.z * vd.x, dv = vd.y, rw = sw - .28, px = clamp(su - .14, 0., rw), rh = bb - .03, py = clamp(v, 0., rh);
+            float tz = 2.4 / dn, tx = (du > 0. ? rw - px : px) / max(abs(du), .001), ty = (dv > 0. ? rh - py : py) / max(abs(dv), .001), th = min(tz, min(tx, ty));
+            float hx = px + du * th, hy = py + dv * th, hz = dn * th / 2.4; vec2 rs = vec2(rw, rh);
+            vec3 back = goodsAt(mod(id, 16.), vec2(tz <= min(tx, ty) ? hx / rw : hz * .6 + .2, hy / rh), gx / rs, gy / rs);
+            vec3 tile = vec3(.30, .28, .25) * (.75 + .25 * step(.5, fract((floor(hx * 2.) + floor(hz * 5.)) * .5))), roof = mix(vec3(.52), vec3(1.), bar(hx, rw * .5 - .5, rw * .5 + .5, .05) * bar(hz, .35, .47, .03));
+            vec3 inside = ty < min(tx, tz) ? (dv > 0. ? roof : tile) : back * (tx < tz ? .72 : 1.); inside *= mix(1., .62, hz);
+            vec3 shutter = vec3(.33, .36, .38) * (.75 + .25 * sin(v * 42.) * (1. - smoothstep(10., 30., dist))) * mix(1., .72, smoothstep(.5, .75, g1)); vec3 fr = mix(shutter, inside * .72, open);
+            vec2 bs = vec2(sw, .95); vec3 sg = signAt(id, vec2(1. - fract(u / sw), (v - bb) / .95), gx / bs, gy / bs);
+            c = mix(fr, paint * .8, pil); c = mix(c, sg, board);
+            bGlow = mix(inside * open * (1. - pil) * mix(.10, 1.05, uNight) * mix(vec3(1.), vec3(1., .86, .66), uNight), sg * uNight * step(.12, h11(k * 91.)) * .75, board); bRough = .55;
           }
         }
         c *= mix(1., .72, uWet * smoothstep(.3, .7, g1)); bRough = mix(bRough, bRough * .6, uWet);
@@ -281,9 +315,11 @@ export const markMaterial = patchStandard(
       else if (k == 2.) a = ln(lat, 0., .055) * dash;
       else if (k == 3.) a = step(.5, fract(lat / 1.05 + .25)) * (1. - smoothstep(250., 700., d));
       else a = 1.;
-      a *= .55 + .45 * smoothstep(.25, .55, fbm(vW.xz * 2.3)); a *= (1. - smoothstep(500., 1100., d)) * (1. - uDrape);
-      if (a < .02) discard;
-      diffuseColor = vec4(c * mix(1., .65, uWet), a * .85);`,
+      float dark = 0.; if (k < 2.5) { float one = k == 1. ? max(1., floor(w / 3.2 + .3)) : 2. * max(1., floor(w * .5 / 3. + .25)), lw = w / one, q = abs(fract((lat + w * .5) / lw) - .5) * lw, wear = fbm(vec2(lat * 3., al * .35));
+        dark = (1. - smoothstep(.05, .42, q)) * smoothstep(.40, .70, fbm(vec2(lat * 2., al * .9) + 40.)) * .34 + (1. - smoothstep(.12, .45, abs(q - .78))) * .15 * (.5 + wear); dark *= (1. - smoothstep(120., 380., d)) * (1. - uDrape); }
+      a *= .35 + .65 * smoothstep(.34, .56, fbm(vW.xz * 2.3)); a *= (1. - smoothstep(500., 1100., d)) * (1. - uDrape);
+      a *= .85; float all = a + dark * (1. - a); if (all < .015) discard;
+      diffuseColor = vec4(c * mix(1., .65, uWet) * (a / all) + vec3(.022, .021, .021) * (1. - a / all), all);`,
     rough: 'roughnessFactor = mix(.7, .3, uWet);',
   },
 );

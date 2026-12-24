@@ -24,6 +24,8 @@ Then open http://localhost:5173. The city data is in the repository, so nothing 
 `/` opens search. Click any building for its height, where that height came from, and its footprint source.
 Routes follow the mapped road graph with one-way streets and turn bans, and "Follow for me" drives or walks them.
 
+Shop signs, goods and everything standing on the pavements are invented, because the map does not record them. Streets, buildings and heights are real; [docs/DATA.md](docs/DATA.md) lists which is which.
+
 On a touch screen a thumb stick replaces the keys. Sound is off until you turn it on in Settings, where each source has its own volume.
 
 ## The film
@@ -65,6 +67,6 @@ Options: `--engine eevee` for the faster, less accurate engine, `--samples 64`, 
 npm test
 ```
 
-This drives the real app in a headless browser: map accuracy, traffic rules, people against building footprints, walking and driving, the interface, the film's flight path against solid buildings, exports, and measured sound levels. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
+This drives the real app in a headless browser: map accuracy, traffic rules, people and pavement items against building footprints, walking and driving, the interface, the film's flight path against solid buildings, exports, and measured sound levels. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and [docs/DATA.md](docs/DATA.md) for what is real, what is generated, and licences.

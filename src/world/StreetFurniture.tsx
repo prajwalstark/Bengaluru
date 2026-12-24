@@ -10,14 +10,14 @@ import { addSystem, clock, engine } from './engine';
 import { patchStandard, U } from './materials';
 import { world } from './WorldData';
 
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, rx = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), c);
-const cyl = (r0: number, r1: number, h: number, x: number, y: number, z: number, c: number, s = 6) => paint(new THREE.CylinderGeometry(r1, r0, h, s).translate(x, y + h / 2, z), c);
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, rx = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), c);
+export const cyl = (r0: number, r1: number, h: number, x: number, y: number, z: number, c: number, s = 6) => paint(new THREE.CylinderGeometry(r1, r0, h, s).translate(x, y + h / 2, z), c);
 /** glow > 0 marks lamp glass */
-function paint(g: THREE.BufferGeometry, hex: number, glow = 0) {
+export function paint(g: THREE.BufferGeometry, hex: number, glow = 0) {
   const n = g.attributes.position.count, c = new THREE.Color(hex), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b, glow], i * 4);
   g.setAttribute('aCol', new THREE.BufferAttribute(a, 4)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g;
 }
-const propMat = patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.6 }), 'prop', {
+export const propMat = patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.6 }), 'prop', {
   vertexHead: 'attribute vec4 aCol; varying vec4 vC;', vertexMain: 'vC = aCol;', fragHead: 'varying vec4 vC;',
   color: 'diffuseColor.rgb = vC.rgb * mix(1., .7, uWet);', emissive: 'totalEmissiveRadiance += vC.rgb * vC.a * uNight;',
 });

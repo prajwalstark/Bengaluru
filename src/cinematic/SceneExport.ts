@@ -1,3 +1,5 @@
+import { PROP_MODELS, streetProps } from '../world/StreetProps';
+import { shopCanvas } from '../world/shopSheet';
 import * as THREE from 'three';
 import { rig, copyPose } from '../controllers/CameraController';
 import type { Chunk } from '../performance/WorldStreaming';
@@ -58,7 +60,7 @@ export async function exportScene(film: Film, i: number, put: Put, o: { fps?: nu
 
   // the same start as the film renderer, so both versions show the same traffic
   pose(start); environment.snap(); await load(); clock.t = (shot.cue ?? 46 + start * 3) - 6; stepSystems(0); drone.settle(6); clock.t = shot.cue ?? 46 + start * 3; stepSystems(0);
-  const A = agentLayer(), F = furniture(), frames: Record<string, unknown>[] = [], dyn = new Pack();
+  const A = agentLayer(), F = furniture(), PR = streetProps(), frames: Record<string, unknown>[] = [], dyn = new Pack();
   const group = (f: number, name: string, list: [THREE.InstancedMesh, number][], attr?: string) => {
     const m: number[] = [], c: number[] = [], a: number[] = [], k: number[] = [];
     for (const [im, kind] of list) for (let q = 0; q < (im.visible ? im.count : 0); q++) { const e = im.instanceMatrix.array, b = q * 16; for (const z of [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14]) m.push(e[b + z]); if (im.instanceColor) for (let z = 0; z < 3; z++) c.push(im.instanceColor.array[q * 3 + z]); if (attr) { const t = im.geometry.attributes[attr]; for (let z = 0; z < t.itemSize; z++) a.push(t.array[q * t.itemSize + z]) } k.push(kind) }
@@ -69,7 +71,7 @@ export async function exportScene(film: Film, i: number, put: Put, o: { fps?: nu
     const t = start + f * dt; pose(t); if (f % 10 === 0 || f === n - 1) { await load(); gather() } stepSystems(dt); if (f < (o.from ?? 0) || f >= (o.to ?? n)) continue;
     const fog = engine.scene.fog as THREE.FogExp2;
     frames.push({ f, t, pos: cam.position.toArray(), quat: cam.quaternion.toArray(), fov: cam.fov, focus: lens.focus, dof: lens.dof, shutter: lens.shutter, time: clock.t, fog: fog.density, flash: environment.flash });
-    group(f, 'veh', [...A.near, ...A.far].map((m, k) => [m, k % A.near.length]), 'iState'); group(f, 'ped', A.people.map((m, k) => [m, k]), 'iAnim'); group(f, 'train', [[A.trains, 0]], 'iEnd'); group(f, 'beam', [[A.beams, 0]]);
+    group(f, 'veh', [...[...A.near, ...A.far].map((m, k): [THREE.InstancedMesh, number] => [m, k % A.near.length]), ...[...PR.near, ...PR.far].map((m, k): [THREE.InstancedMesh, number] => [m, [0, 1, 2, 7, 8][k % 5]])], 'iState'); group(f, 'ped', A.people.map((m, k) => [m, k]), 'iAnim'); group(f, 'train', [[A.trains, 0]], 'iEnd'); group(f, 'beam', [[A.beams, 0]]);
     dyn.add(`${f}/bulb`, Float32Array.from(F.bulbs.instanceColor!.array));
     if (tc && tx) { tx.clearRect(0, 0, tc.width, tc.height); drawTitles(tx, tc.width, tc.height, film, t); const d = tx.getImageData(0, 0, tc.width, tc.height).data; let any = false; for (let q = 3; q < d.length; q += 4 * 97) if (d[q]) { any = true; break } if (any) await put(`titles/${String(Math.round(t * fps)).padStart(5, '0')}.png`, await new Promise<Blob>((r) => tc.toBlob((b) => r(b!), 'image/png'))) }
   }
@@ -88,6 +90,8 @@ export async function exportScene(film: Film, i: number, put: Put, o: { fps?: nu
   vegetation.near.forEach((m, k) => model(`tree${k}`, m.geometry, m.material as THREE.Material, ['aLeaf', 'uv'])); textures.set('leaf', ((vegetation.near[0].material as THREE.Material).userData.leaf.image as HTMLCanvasElement).toDataURL('image/png'));
   const farMat = vegetation.group.children.find((c) => c.userData.habit !== undefined) as THREE.InstancedMesh; vegetation.geoMid.forEach((g, k) => model(`treeM${k}`, g, farMat.material as THREE.Material, ['aLeaf'])); vegetation.geoFar.forEach((g, k) => model(`treeF${k}`, g, farMat.material as THREE.Material, ['aLeaf'])); A.near.forEach((m, k) => model(`veh${k}`, m.geometry, m.material as THREE.Material, ['aCol'])); A.people.forEach((m, k) => model(`ped${k}`, m.geometry, m.material as THREE.Material, ['aLimb'])); model('train', A.trains.geometry, A.trains.material as THREE.Material, []);
   model('lamp', F.lamps.values().next().value!.posts.geometry, F.poles.material as THREE.Material, ['aCol']); model('pole', F.poles.geometry, F.poles.material as THREE.Material, ['aCol']); model('stop', F.stops.geometry, F.stops.material as THREE.Material, ['aCol']);
+  PR.near.slice(3).forEach((m, k) => model(`veh${7 + k}`, m.geometry, m.material as THREE.Material, ['aCol'])); textures.set('shop', shopCanvas().toDataURL('image/png'));
+  const placed = PR.matrices(chunks); for (const [k, g] of Object.entries(PROP_MODELS)) { model(k, g, F.poles.material as THREE.Material, ['aCol']); S.add(`${k}/m`, placed[k as keyof typeof PROP_MODELS]) }
   S.add('lamp/m', concat(Float32Array, [...posts.values()])); S.add('pool/m', concat(Float32Array, [...pools.values()])); for (const [k, m] of [['pole', F.poles], ['stop', F.stops], ['bulb', F.bulbs]] as const) S.add(`${k}/m`, m.instanceMatrix.array.slice(0, m.count * 16) as Float32Array);
   // x, y, z, turn, width, height, kind, tint
   const trees: number[] = [], fr = (v: number) => v - Math.floor(v);
