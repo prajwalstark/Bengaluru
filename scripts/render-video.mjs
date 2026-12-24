@@ -2,7 +2,7 @@
 // Renders the film to MP4, frame by frame, in a headless browser with FFmpeg.
 //   npm run render -- [--size 1080p|4k|WxH] [--quality medium|high|ultra] [--from s] [--to s] [--film film.json]
 //                     [--out name.mp4] [--workers n] [--fps 30] [--gpu] [--silent] [--fresh]
-// Each shot is a separate part in output/parts, so an interrupted render continues where it stopped.
+// Finished pieces are kept in output/parts, so an interrupted render continues where it stopped.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -31,13 +31,16 @@ let code = 0;
 try {
   const first = await open(), film = await first.evaluate((t) => { const T = window.twin; if (t) T.useFilm.getState().load(t); else T.useFilm.getState().change(T.defaultFilm()); T.modes.setMode('drone'); return T.useFilm.getState().film }, o.film ? readFileSync(o.film, 'utf8') : null);
   const total = Math.round(film.shots.reduce((a, s) => a + s.duration, 0) * fps), A = Math.max(0, Math.round((o.from ?? 0) * fps)), B = Math.min(total, o.to ? Math.round(o.to * fps) : total), jobs = []; let t = 0; if (B <= A) die('--to must be after --from');
-  film.shots.forEach((s, i) => { const a = Math.max(A, Math.round(t * fps)), b = Math.min(B, Math.round((t + s.duration) * fps)); t += s.duration; if (b <= a) return; const id = createHash('sha1').update(JSON.stringify([stamp, { ...film, shots: film.shots.map(({ id, ...s }) => s) }, i, a, b, w, h, fps, o.quality])).digest('hex').slice(0, 10), file = resolve(parts, `shot-${String(i + 1).padStart(2, '0')}-${w}-${id}.mp4`); jobs.push({ i, a, b, name: s.name, file, done: !o.fresh && existsSync(file) && probe(file) === b - a, at: 0 }) });
-  const frames = B - A, kept = jobs.filter((j) => j.done).reduce((n, j) => n + j.b - j.a, 0), t0 = Date.now(); console.log(`${w}x${h}, ${fps} fps, ${o.quality} quality, ${frames} frames (${(frames / fps).toFixed(1)} s) in ${jobs.length} shots${kept ? `, ${kept} frames already rendered` : ''}`);
+  film.shots.forEach((s, i) => { const a = Math.max(A, Math.round(t * fps)), b = Math.min(B, Math.round((t + s.duration) * fps)); t += s.duration;
+    // two-second pieces: little is lost when a long render is interrupted, and several workers can share one shot
+    for (let p = a, k = 0; p < b; k++) { const e = b - p < fps * 3 ? b : p + fps * 2, id = createHash('sha1').update(JSON.stringify([stamp, { ...film, shots: film.shots.map(({ id, ...s }) => s) }, i, p, e, w, h, fps, o.quality])).digest('hex').slice(0, 10), file = resolve(parts, `shot-${String(i + 1).padStart(2, '0')}-${w}-${String(p).padStart(5, '0')}-${id}.mp4`); jobs.push({ i, a: p, b: e, name: s.name, file, done: !o.fresh && existsSync(file) && probe(file) === e - p, at: 0 }); p = e }
+  });
+  const frames = B - A, kept = jobs.filter((j) => j.done).reduce((n, j) => n + j.b - j.a, 0), t0 = Date.now(); console.log(`${w}x${h}, ${fps} fps, ${o.quality} quality, ${frames} frames (${(frames / fps).toFixed(1)} s) in ${jobs.length} pieces${kept ? `, ${kept} frames already rendered` : ''}`);
   const report = (end) => { const n = jobs.reduce((x, j) => x + (j.done ? j.b - j.a : j.at), 0), el = (Date.now() - t0) / 1000, now = n - kept, per = now ? el / now : 0, line = `${((n / frames) * 100).toFixed(1).padStart(5)}%  frame ${n}/${frames}  ${per.toFixed(2)} s/frame  elapsed ${time(el)}  left ${now ? time(per * (frames - n)) : 'unknown'}`; writeFileSync(resolve(out, 'render-status.json'), JSON.stringify({ frame: n, frames, perFrame: per, elapsed: el, eta: per * (frames - n), size: `${w}x${h}` })); if (process.stdout.isTTY) process.stdout.write(`\r${line}${end ? '\n' : ''}`); else console.log(line) };
-  const queue = jobs.filter((j) => !j.done).sort((a, b) => b.b - b.a - (a.b - a.a)), tick = setInterval(report, process.stdout.isTTY ? 1000 : 60000);
+  const queue = jobs.filter((j) => !j.done), tick = setInterval(report, process.stdout.isTTY ? 1000 : 60000);
   const work = async (page) => {
     for (let j = queue.shift(); j; j = queue.shift()) {
-      const poll = setInterval(() => page.evaluate(() => window.twin.useFilm.getState().exporting.frame).then((n) => (j.at = n), () => {}), 2000), tmp = `tmp-${j.i + 1}-${process.pid}`;
+      const poll = setInterval(() => page.evaluate(() => window.twin.useFilm.getState().exporting.frame).then((n) => (j.at = n), () => {}), 2000), tmp = `tmp-${j.a}-${process.pid}`;
       try { const r = await page.evaluate(async ([film, a, b, w, h, fps, quality, name]) => { const T = window.twin, f = T.useFilm.getState(); f.change(film); if (T.rig.mode !== 'drone') T.modes.setMode('drone'); const r = await T.exportFilm(film, { from: a, to: b, width: w, height: h, fps, quality, via: 'ffmpeg', name, silent: true }); return r ?? { error: T.useFilm.getState().exporting.error || 'cancelled' } }, [film, j.a, j.b, w, h, fps, o.quality, tmp]); if (r.error) throw new Error(`${j.name}: ${r.error}`); if (probe(resolve(parts, r.file)) !== j.b - j.a) throw new Error(`${j.name}: the part has the wrong number of frames`); renameSync(resolve(parts, r.file), j.file); j.done = true }
       finally { clearInterval(poll) }
     }

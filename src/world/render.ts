@@ -30,7 +30,9 @@ class MotionBlur extends Effect {
 /** depth of field and motion blur requests from the cinematic camera */
 export const lens = { dof: 0, focus: 100, shutter: 0 };
 
-let composer: EffectComposer | null = null, rp: RenderPass, ao: { enabled: boolean; configuration: Record<string, unknown> } | null = null, bloom: BloomEffect, dof: DepthOfFieldEffect, dofPass: EffectPass, mb: MotionBlur, mbPass: EffectPass, built = '';
+let composer: EffectComposer | null = null, rp: RenderPass, ao: { enabled: boolean; configuration: Record<string, unknown> } | null = null, bloom: BloomEffect, dof: DepthOfFieldEffect, dofPass: EffectPass, mb: MotionBlur, mbPass: EffectPass, smaa: SMAAEffect | null = null, built = '';
+/** the anti-aliasing lookup images load in the background; a film must not start without them */
+export const postReady = () => { const u = smaa?.weightsMaterial.uniforms; return !composer || !u || !!(u.searchTexture.value && u.areaTexture.value) };
 const size = new THREE.Vector2();
 function build(gl: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, withAO: boolean) {
   composer?.dispose(); gl.getSize(size);
@@ -42,7 +44,7 @@ function build(gl: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Perspecti
   mb = new MotionBlur(); mbPass = new EffectPass(cam, mb); composer.addPass(mbPass);
   dof = new DepthOfFieldEffect(cam, { worldFocusDistance: 100, worldFocusRange: 60, bokehScale: 3, resolutionScale: 0.5 }); dofPass = new EffectPass(cam, dof); composer.addPass(dofPass);
   bloom = new BloomEffect({ intensity: 0.55, luminanceThreshold: 1, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.72 });
-  composer.addPass(new EffectPass(cam, bloom, new VignetteEffect({ darkness: 0.36, offset: 0.24 }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new SMAAEffect()));
+  composer.addPass(new EffectPass(cam, bloom, new VignetteEffect({ darkness: 0.36, offset: 0.24 }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), (smaa = new SMAAEffect())));
   composer.setSize(size.x, size.y);
 }
 

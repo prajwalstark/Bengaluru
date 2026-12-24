@@ -2,7 +2,7 @@ import { copyPose, rig } from '../controllers/CameraController';
 import { type Quality, useWorld } from '../state/worldStore';
 import { clock, engine, stepSystems } from '../world/engine';
 import { environment } from '../world/Environment';
-import { renderFrame } from '../world/render';
+import { postReady, renderFrame } from '../world/render';
 import { scenesOf } from '../audio/CityAudio';
 import { composeScore, wav } from '../audio/Score';
 import { drone } from './DroneCamera';
@@ -49,7 +49,9 @@ export class FilmStage {
     if (i !== this.shot) {
       // each shot starts from its own seed, clock and settled traffic, so shots can be rendered separately
       this.shot = i; this.pose(start); environment.snap(); await this.load(); await nap(0); if (cancelled) throw new Error('cancelled'); clock.t = (this.film.shots[i].cue ?? 46 + start * 3) - 6; stepSystems(0); drone.settle(6); clock.t = this.film.shots[i].cue ?? 46 + start * 3; stepSystems(0); renderFrame();
-      for (let q = 0, n = Math.round((t - start) * this.fps); q < n; q++) { this.pose(start + q * dt); stepSystems(dt) }
+      for (let k = 0; k < 400 && !postReady(); k++) await nap(25);
+      // starting part-way: run up to the moment, drawing the frame before so motion blur and reflections continue from it
+      for (let q = 0, n = Math.round((t - start) * this.fps); q < n; q++) { this.pose(start + q * dt); if (q === n - 1) await this.load(); stepSystems(dt); if (q === n - 1) renderFrame() }
     }
     this.pose(t); await this.load(); stepSystems(dt); renderFrame(); this.ctx.drawImage(engine.renderer.domElement, 0, 0, this.w, this.h); drawTitles(this.ctx, this.w, this.h, this.film, t);
   }
