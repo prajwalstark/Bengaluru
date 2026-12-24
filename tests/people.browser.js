@@ -7,5 +7,6 @@
     const l = t.modes.landmarkRef(id); let n = 0, inside = 0, deep = 0, mall = 0; P.reset(7); for (let i = 0; i < 1500; i++) { P.update(1 / 20, l.x, l.z, 300, 320, null); if (i < 300 || i % 150) continue; for (const q of P.peds) { n++; const cx = Math.floor(q.x / 400), cz = Math.floor(q.z / 400); let hit = null; for (let a = -1; a <= 1 && !hit; a++) for (let b = -1; b <= 1 && !hit; b++) for (const f of await load(cx + a, cz + b)) if (q.x > f.x0 && q.x < f.x1 && q.z > f.z0 && q.z < f.z1 && inRing(f.r[0], q.x, q.z) && !f.r.slice(1).some((r) => inRing(r, q.x, q.z))) { hit = f; break } if (hit) { if (hit.l) mall++; else { inside++; if (edge(hit.r[0], q.x, q.z) > 0.6) deep++ } } } }
     out[id] = { samples: n, touching: inside, deeperThan60cm: deep, insideLandmarks: mall }; all += n; bad += deep;
   }
+  for (const want of [90.5, 31.5, 0.4]) P.update(1 / 20, 1200, -1700, want, 320, null); for (const f of [1, 0.35, 0.1]) t.trafficSim().update(1 / 30, { x: 1230, z: -1700 }, 'medium', f, 600, never); out['uneven crowd sizes accepted'] = Number.isInteger(P.peds.length);
   out.share = +(bad / all).toFixed(4); out['people keep out of buildings'] = out.share < 0.01; return out;
 })()

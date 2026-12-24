@@ -40,7 +40,7 @@ export class PedestrianSimulation {
   }
 
   update(dt: number, cx: number, cz: number, want: number, R: number, player: { x: number; z: number } | null) {
-    const { net, rnd } = this;
+    const { net, rnd } = this; want = Math.round(want); // density times a quality factor can be fractional
     this.peds = this.peds.filter((p) => Math.hypot(p.x - cx, p.z - cz) < R * 1.2); if (this.peds.length > want) this.peds.length = want;
     if (this.peds.length < want) {
       const edges: number[] = []; for (const e of net.edgesNear(cx, cz, R)) if (this.walkable(e)) { const c = net.r.eCls[e], n = c <= 3 ? 6 : c === 9 || c === 8 ? 4 : 1; for (let i = 0; i < n; i++) edges.push(e) }
