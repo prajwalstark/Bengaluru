@@ -17,6 +17,7 @@ import { Avatar } from './Avatar';
 import { Buildings } from './Buildings';
 import { clock, engine, stepSystems } from './engine';
 import { Environment } from './Environment';
+import { JobMarkers } from './JobMarkers';
 import { Landmarks } from './Landmarks';
 import { initMaterials } from './materials';
 import { Rain } from './Rain';
@@ -87,7 +88,7 @@ export function CityScene() {
       <StreetFurniture /><PavementProps />
       <Agents />
       <Rain />
-      <RouteLine />
+      <RouteLine /><JobMarkers />
       <Avatar />
       <primitive object={driveGroup} />
       <primitive object={gizmos.group} />

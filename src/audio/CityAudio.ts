@@ -44,6 +44,8 @@ class CityAudio {
     const c = this.ctx!, t = c.currentTime + 0.02; let dest: AudioNode = this.bus[bus]; if (at) { const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1.1; p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; p.connect(dest); dest = p; setTimeout(() => p.disconnect(), 9000) }
     for (const [f, a, d] of partials) { const o = c.createOscillator(), e = c.createGain(); o.type = type; o.frequency.value = f; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(a * g, t + attack); e.gain.exponentialRampToValueAtTime(1e-4, t + attack + d); o.connect(e).connect(dest); o.start(t); o.stop(t + attack + d + 0.05) }
   }
+  /** a short rising phrase for the jobs: one note at a gate, two at a pickup, three when it is done */
+  chime(n: number) { if (!this.ctx || this.ctx.state !== 'running') return; for (let i = 0; i < n; i++) setTimeout(() => this.tone('metro', null, [[660 * [1, 1.25, 1.5][i], 1, 0.5], [1320 * [1, 1.25, 1.5][i], 0.25, 0.3]], 0.12), i * 130) }
   private bird(at: THREE.Vector3) {
     const c = this.ctx!, p = c.createPanner(), kind = Math.random(); p.panningModel = 'HRTF'; p.refDistance = 9; p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; p.connect(this.bus.birds); setTimeout(() => p.disconnect(), 5000); let t = c.currentTime + 0.03;
     // three callers: a rising koel, a two-note bulbul and a sparrow's chips

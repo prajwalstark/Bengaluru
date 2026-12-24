@@ -1,0 +1,33 @@
+// plays every job at a fixed step: one whole auto ride on the route follower, the rest by moving from stop to stop
+(async () => {
+  const t = window.twin, { jobs: J, drive, flight, rig, clock, engine, modes, physics, store } = t, wait = (ms) => new Promise((r) => setTimeout(r, ms)), G = () => J.useGame.getState(), out = {}; let n = 0, seed = 5;
+  clock.fixed = true; J.clearScores(); J.setDice(() => (seed = (seed * 16807) % 2147483647) / 2147483647); store.getState().set({ traffic: 'low' });
+  const sim = t.trafficSim(), step = (k) => { for (let i = 0; i < k; i++) { rig.update(1 / 60); clock.t += 1 / 60; J.update(1 / 60); if (n++ % 2 === 0 && rig.mode === 'drive') sim.update(1 / 30, { x: drive.pos.x, z: drive.pos.z }, 'low', 0.5, 350, () => true) } };
+  const stream = async () => { for (let i = 0; i < 300; i++) { engine.streaming.update(engine.camera.position, clock.t += 0.02, true); if (engine.streaming.idle) break; await wait(15) } }, saved = () => JSON.parse(localStorage.getItem('twin.scores'));
+  await physics.init(); const o = modes.landmarkRef('iskcon');
+
+  // a ride, driven from pickup to drop
+  drive.spawn = { x: o.x, z: o.z }; out['ride starts'] = J.startRide(); step(30); await stream(); step(60); out['in an auto'] = drive.spec.id === 'auto'; out['someone waits by the ring'] = J.guest.on && Math.hypot(J.guest.x - G().job.stop.x, J.guest.z - G().job.stop.z) < 14; out['empty auto'] = !drive.load;
+  const go = async (until, max) => { const t0 = performance.now(); let s = 0; while (!until() && s < max && performance.now() - t0 < 45000) { step(30); s += 0.5; if (!modes.following() && !drive.hold && G().job?.stop) modes.follow(true); if (s % 5 === 0) await wait(0) } return until() };
+  const first = G().job.stop.name; out['passenger gets in'] = await go(() => G().job?.stage === 'carry', 500); out['auto carries them'] = drive.load && !J.guest.on; out['new destination'] = G().job?.stop.name !== first;
+  const metres = G().job?.metres ?? 0; out['passenger gets out'] = await go(() => !!G().result, 900); const r = G().result, fare = +(r?.lines[0][1].slice(1) ?? 0), km = metres / 1000; out.ride = `${(metres / 1000).toFixed(1)} km, ${r?.lines.map((l) => l.join(' ')).join(', ')}`;
+  out['fare matches the meter'] = fare >= 36 && fare <= Math.round(36 + Math.max(0, km * 1.15 - 2) * 18); out['no tip on the route follower'] = r?.lines[1][1] === 'None'; out['ride is saved'] = saved().money === fare && saved().rides === 1; out['hands back the controls'] = !drive.hold && !drive.load && !modes.journey.own && !store.getState().route;
+
+  // a delivery: ride past without stopping, then stop at each address
+  out['delivery starts'] = J.startDelivery(); out['on a motorcycle'] = drive.spec.id === 'bike'; const at = (g) => { sim.vehicles.length = 0; drive.putAt(g); step(2) }; let speeding = G().job.stop; drive.speed = 12; drive.pos.set(speeding.x, speeding.y + 0.5, speeding.z); J.update(3); out['riding past does not count'] = G().job.stage === 'pickup'; const stops = [];
+  for (let i = 0; i < 4 && G().job; i++) { stops.push(G().job.stop.name); at(G().job.stop); step(150) } out.delivery = G().result?.lines.map((l) => l.join(' ')).join(', '); out['three drops'] = saved().drops === 3 && stops.length === 4; out['deliveries pay'] = saved().money > fare;
+
+  // timed drives: gates in order only, the follower does not count, a better time replaces a worse one
+  for (const id of ['malls', 'chord', 'hills']) { const c = J.courseOf(id); out[id] = `${(c.route.metres / 1000).toFixed(1)} km, ${c.gates.length} gates`; out[id + ' has a road and gates'] = c.route.metres > 1500 && c.gates.length > 3 && c.gates.every((g) => Math.min(...c.route.pts.map((p) => Math.hypot(p[0] - g.x, p[2] - g.z))) < 1) }
+  const race = (secs, auto) => { J.startCourse('hills'); const j = G().job, still = drive.pos.clone(); step(60); const held = drive.pos.distanceTo(still) < 0.6 && j.stage === 'count'; step(620); const gates = j.gates; drive.pos.set(gates[2].x, gates[2].y, gates[2].z); J.update(1 / 60); const order = j.gate === 0; if (auto) { modes.follow(true); J.update(1 / 60) } j.t = secs; for (const g of gates) { drive.pos.set(g.x, g.y + 0.5, g.z); J.update(1 / 60) } return { held, order, r: G().result } };
+  const a = race(400), b0 = saved().best.hills; out['held until the count ends'] = a.held; out['gates count in order'] = a.order; out['finish shows a medal'] = !!a.r?.medal; const f = race(200, true); out['follower does not count'] = f.r?.medal === '' && saved().best.hills === b0; race(300); const b1 = saved().best.hills; race(500); out['best time kept'] = b1 < b0 && saved().best.hills === b1;
+
+  // the flight: rings stand clear of every roof, the camera waits on the helipad, the last ring is over it
+  const F = J.flightOf('helipad'), W = t.world(); out['rings clear of roofs'] = F.gates.slice(0, -1).every((g) => g.y - g.r > W.clearance(g.x, g.z, 24) - 3); J.startCourse('helipad'); await stream(); const p0 = flight.pose.pos.clone(); t.input.keys.add('KeyW'); step(60); out['waits on the helipad'] = flight.pose.pos.distanceTo(p0) < 1 && Math.hypot(p0.x - 1419, p0.z + 2227) < 1; step(620); const moved = flight.pose.pos.distanceTo(p0); t.input.keys.delete('KeyW'); out['takes off'] = moved > 5;
+  { const j = G().job; for (const g of j.gates) { flight.pose.pos.set(g.x, g.y, g.z); J.update(1 / 60) } } out['flight is saved'] = saved().best.helipad > 0; out['speed limit lifted'] = flight.cap === Infinity;
+
+  // the hunt: a clue for all, half the points for help, labels come back at the end
+  store.getState().set({ labels: true }); J.startHunt(); out['labels hidden'] = !store.getState().labels; let clues = 0, k = 0; while (G().job && k++ < 30) { const j = G().job; if (j.stage !== 'seek') break; if (J.clueText(j.clue)?.length > 20) clues++; if (k === 1) J.pointTheWay(); const l = modes.landmarkRef(j.clue); flight.pose.pos.set(l.x, W.h(l.x, l.z) + 60, l.z); engine.agl = 60; J.update(1 / 60); if (G().job?.stage !== 'found') break; J.nextClue() }
+  const found = Object.values(saved().found); out.found = `${found.length} places, ${found.reduce((q, v) => q + v, 0)} points`; out['all 21 found'] = found.length === 21 && clues === 21; out['help costs points'] = found.filter((v) => v === 50).length === 1; out['labels back'] = store.getState().labels; out['hunt ends'] = !G().job && !!G().result;
+  localStorage.setItem('twin.scores', '{"money":"x","best":7}'); out['bad saved scores are ignored'] = JSON.stringify(J.readScores()) === JSON.stringify({ money: 0, rides: 0, stars: 0, drops: 0, best: {}, found: {} }); J.clearScores(); J.end(); J.useGame.setState({ result: null }); clock.fixed = false; return out;
+})()

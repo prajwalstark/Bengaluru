@@ -53,10 +53,13 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] Pavement items: parked cars, autos and two-wheelers, pushcarts, tea shops, planters, benches, bins, electrical boxes; solid when walking or driving
 - [x] Worn road paint, oil lines, wheel paths, sealed cracks and stains (recipe from the `blender-film` skill by Mr omi)
 - [x] Nearby blocks get their detail even when the view stands still
-- [ ] More detailed people and vehicles, smoother walking
-- [ ] Things to do: rides, deliveries, timed drives, landmark hunt, with scores
+- [x] People in five kinds of dress (shirt and trousers, saree, lungi, salwar kameez, school uniform) with hip, knee, ankle, shoulder and elbow movement, bags, phones and talking gestures
+- [x] New cars, auto, bus, van, scooter and motorcycle; riders' clothes and helmets vary
+- [x] World Trade Center reworked from drone footage: green glass, framed openings on the lake side, helipad
+- [x] Auto rides, deliveries, timed drives, a helipad flight and a landmark hunt, with saved scores
+- [x] The same people and vehicles in the Blender render, checked on one frame
 
 ## Not verified yet
-- Frame rate with the new street detail. The version before it ran smoothly on a MacBook Air. Development runs on a software renderer, so the quality tiers are tuned by triangle and draw-call counts.
+- Frame rate with the new streets, people and vehicles. The version before it ran smoothly on a MacBook Air. Development runs on a software renderer, so the quality tiers are tuned by triangle and draw-call counts.
 - How the soundtrack and city sounds feel to a listener. Levels, tuning and distance response are measured by tests.
 - Touch controls on a physical phone. They were tested in an emulated one.

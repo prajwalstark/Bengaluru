@@ -8,5 +8,8 @@
     out[id] = { samples: n, touching: inside, deeperThan60cm: deep, insideLandmarks: mall }; all += n; bad += deep;
   }
   for (const want of [90.5, 31.5, 0.4]) P.update(1 / 20, 1200, -1700, want, 320, null); for (const f of [1, 0.35, 0.1]) t.trafficSim().update(1 / 30, { x: 1230, z: -1700 }, 'medium', f, 600, never); out['uneven crowd sizes accepted'] = Number.isInteger(P.peds.length);
+  // the crowd is mixed, two-wheelers come in both shapes, and every figure bends at joints both the shader and Blender know
+  const kinds = [0, 0, 0, 0, 0]; P.reset(3); P.update(1 / 20, 1200, -1700, 320, 320, never); for (const q of P.peds) kinds[q.kind]++; out.kinds = kinds.join(' '); out['five kinds of people'] = kinds.length === 5 && kinds.every((k) => k > 3);
+  const L = t.agentLayer(), limbs = L.people.slice(0, 5).map((m) => m.geometry.attributes.aLimb); out['people have joints'] = L.people.length === 10 && limbs.every((l) => l.itemSize === 4) && new Set(limbs.flatMap((l) => Array.from({ length: l.count }, (_, i) => l.getY(i)))).size === 5; out['vehicle models'] = L.near.length === 8;
   out.share = +(bad / all).toFixed(4); out['people keep out of buildings'] = out.share < 0.01; return out;
 })()

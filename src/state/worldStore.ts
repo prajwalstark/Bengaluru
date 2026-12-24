@@ -29,7 +29,7 @@ interface S {
   satellite: boolean;
   route: Route | null; progress: Progress | null; routeError: string;
   third: boolean; cockpit: boolean; car: string;
-  panel: 'none' | 'search' | 'settings' | 'route' | 'film';
+  panel: 'none' | 'search' | 'settings' | 'route' | 'film' | 'play';
   audio: boolean; volumes: Record<string, number>;
   adaptive: boolean; hint: string; hideUi: boolean;
   set: (p: Partial<S>) => void;

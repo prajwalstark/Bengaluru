@@ -18,9 +18,20 @@ export const usable = (n: RoadNet, p: Profile) => (e: number) => (p === 'drive' 
 /** typical free speed including friction from side streets, m/s */
 export const driveSpeed = (n: RoadNet, e: number, factor = 1) => Math.max(3, (n.r.eSpeed[e] / 3.6) * 0.62 * factor);
 
+/** drivable roads that can both be reached from the main network and lead back to it; mapped service lanes behind a gate do neither */
+let open: Uint8Array | null = null;
+function connected(net: RoadNet) {
+  if (open) return open; const r = net.r, E = r.eA.length, ok = usable(net, 'drive'), walk = (seed: number, back: boolean) => {
+    const seen = new Uint8Array(E * 2), stack = [seed]; seen[seed] = 1;
+    while (stack.length) { const s = stack.pop()!, e = s >> 1, fwd = !(s & 1), node = fwd !== back ? r.eB[e] : r.eA[e]; for (const n of net.adj[node]) { if (!ok(n)) continue; const f = back ? r.eB[n] === node : r.eA[n] === node, t = n * 2 + (f ? 0 : 1); if (!seen[t] && net.allows(n, f)) { seen[t] = 1; stack.push(t) } } } return seen;
+  };
+  let best = new Uint8Array(E), size = 0, tries = 0;
+  for (let e = 0; e < E && tries < 12; e++) { if (r.eCls[e] > 3 || !ok(e) || best[e] || !net.allows(e, true)) continue; tries++; const a = walk(e * 2, false), b = walk(e * 2, true), out = new Uint8Array(E); let n = 0; for (let i = 0; i < E; i++) if ((a[i * 2] && b[i * 2]) || (a[i * 2 + 1] && b[i * 2 + 1])) { out[i] = 1; n++ } if (n > size) { best = out; size = n } if (size > E * 0.4) break }
+  return (open = best);
+}
 /** A* over directed edges, so one-way streets and mapped turn restrictions are honoured. */
 export function findPath(a: { x: number; z: number }, b: { x: number; z: number }, profile: Profile, factor = 1): PathResult | null {
-  const net = roadNet(), r = net.r, ok = usable(net, profile), A = net.nearest(a.x, a.z, ok, 900), B = net.nearest(b.x, b.z, ok, 900);
+  const net = roadNet(), r = net.r, ok = usable(net, profile), main = profile === 'drive' ? connected(net) : null, near = (q: { x: number; z: number }) => (main && net.nearest(q.x, q.z, (e) => ok(e) && !!main[e], 900)) || net.nearest(q.x, q.z, ok, 900), A = near(a), B = near(b);
   if (!A || !B) return null;
   if (!banned) { banned = new Set(); for (let i = 0; i < r.restrictions.length; i += 3) banned.add(r.restrictions[i] * 200000 + r.restrictions[i + 2]) }
   const can = (e: number, f: boolean) => profile === 'walk' || net.allows(e, f), M = net.n * 2, g = new Float64Array(M).fill(Infinity), par = new Int32Array(M).fill(-1), done = new Uint8Array(M), heap = new Heap();

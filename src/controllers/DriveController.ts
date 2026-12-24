@@ -4,7 +4,7 @@ import { groups, G_PLAYER, G_STATIC, G_TRAFFIC, physics, RAPIER } from '../physi
 import { roadNet } from '../navigation/RoadNet';
 import { VSPEC } from '../simulation/TrafficSimulation';
 import { agentFocus, trafficSim } from '../world/Agents';
-import { VEH_NEAR, vehicleMaterial } from '../world/agents/vehicles';
+import { ownModel, vehicleMaterial } from '../world/agents/vehicles';
 import { U } from '../world/materials';
 import { world } from '../world/WorldData';
 import { type Controller, lookAtQuat, makePose, type Pose } from './CameraController';
@@ -37,6 +37,10 @@ export class DriveController implements Controller {
   pos = new THREE.Vector3(); quat = new THREE.Quaternion(); yaw = 0;
   speed = 0; odo = 0; gear = 1; reverse = false; rpm = 0; throttle = 0; braking = 0; steer = 0; horn = false; hits = 0;
   spawn: { x: number; z: number } | null = null;
+  /** passenger or delivery box on board */
+  load = false; setLoad(on: boolean) { if (on === this.load) return; this.load = on; if (this.mesh) this.dress() }
+  /** keeps the brakes on: the countdown of a timed drive, or a passenger getting in */
+  hold = false;
   /** follow this polyline automatically while no driving key is pressed */
   route: { pts: [number, number, number][]; i: number; on: boolean } | null = null;
   private body: RAPIER.RigidBody | null = null; private ctl: DynamicRayCastVehicleController | null = null;
@@ -56,7 +60,7 @@ export class DriveController implements Controller {
   setCar(id: string) { const s = CARS.find((c) => c.id === id); if (!s || s === this.spec) return; this.spec = s; this.dress(); if (this.body) this.rebuild() }
   private dress() {
     if (this.mesh) { driveGroup.remove(this.mesh); this.mesh.geometry.dispose() }
-    const g = VEH_NEAR[this.spec.type].clone(); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(4), 4)); const m = new THREE.InstancedMesh(g, vehicleMaterial, 1);
+    const g = ownModel(this.spec.id, this.spec.type, this.load); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(4), 4)); const m = new THREE.InstancedMesh(g, vehicleMaterial, 1);
     m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(0xc4741c)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.mesh = m; driveGroup.add(m);
   }
   /** nearest lane, facing the legal way; prefers the way the camera is looking */
@@ -84,7 +88,7 @@ export class DriveController implements Controller {
     [[s.wx, s.wzF], [-s.wx, s.wzF], [s.wx, s.wzR], [-s.wx, s.wzR]].forEach(([x, z], i) => { c.addWheel({ x, y: s.r + 0.25, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.27, s.r); c.setWheelSuspensionStiffness(i, 34); c.setWheelMaxSuspensionTravel(i, 0.16); c.setWheelSuspensionCompression(i, 3.6); c.setWheelSuspensionRelaxation(i, 4.4); c.setWheelMaxSuspensionForce(i, s.mass * 40); c.setWheelFrictionSlip(i, 2.4); c.setWheelSideFrictionStiffness(i, 1) });
     this.ready = false;
   }
-  exit() { driveGroup.visible = false; agentFocus.override = null; trafficSim().player = null; if (this.ctl) { physics.w.removeVehicleController(this.ctl); this.ctl = null } if (this.body) { physics.w.removeRigidBody(this.body); this.body = null } }
+  exit() { driveGroup.visible = false; this.hold = false; agentFocus.override = null; trafficSim().player = null; if (this.ctl) { physics.w.removeVehicleController(this.ctl); this.ctl = null } if (this.body) { physics.w.removeRigidBody(this.body); this.body = null } }
   /** put the car back on the nearest lane, wheels down */
   reset() {
     const T = trafficSim(); T.vehicles = T.vehicles.filter((v) => Math.hypot(v.x - this.pos.x, v.z - this.pos.z) > 12);
@@ -98,6 +102,8 @@ export class DriveController implements Controller {
   }
   /** how often the route follower had to be put back on the road */
   rejoins = 0;
+  /** stand at an exact point, for the start of a timed drive */
+  putAt(p: { x: number; y: number; z: number; yaw: number }) { this.pos.set(p.x, p.y, p.z); this.reset(); this.place(p); this.body?.setTranslation(this.pos, true); this.body?.setRotation(this.quat, true) }
   teleport(x: number, z: number) { this.pos.set(x, 0, z); this.reset() }
 
   private pilot(): { th: number; br: number; st: number } | null {
@@ -138,7 +144,7 @@ export class DriveController implements Controller {
       if (!this.ready) { physics.w.step(); this.ready = true; const g = physics.ray(new THREE.Vector3(this.pos.x, this.pos.y + 1, this.pos.z), new THREE.Vector3(0, -1, 0), 5); if (g < 5) { this.pos.y += 1 - g + 0.08; b.setTranslation(this.pos, true) } }
       physics.syncTraffic(this.pos.x, this.pos.z); this.acc = Math.min(this.acc + dt, 0.1);
       while (this.acc >= 1 / 60) {
-        const h = 1 / 60; this.acc -= h; let brake = 0, drive = 0; const auto = this.pilot(); if (auto) { f = auto.th; s = auto.st; brake = auto.br }
+        const h = 1 / 60; this.acc -= h; let brake = 0, drive = 0; const auto = this.hold ? { th: 0, br: 1, st: 0 } : this.pilot(); if (auto) { f = auto.th; s = auto.st; brake = auto.br }
         const v = this.speed, sp = this.spec, wet = 1 - U.uWet.value * 0.22;
         if (!auto && f < 0 && v > 0.6) { brake = -f; f = 0 } else if (!auto && f > 0 && v < -0.6) { brake = f; f = 0 }
         this.reverse = v < -0.4 || (f < 0 && v < 0.6); drive = f >= 0 ? f * sp.power * Math.max(0, 1 - Math.pow(Math.max(0, v) / sp.vmax, 2)) : f * sp.power * 0.6 * Math.max(0, 1 - Math.abs(v) / 7);

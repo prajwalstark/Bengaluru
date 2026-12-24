@@ -38,3 +38,7 @@ export function nearby(x: number, z: number, r = 450, limit = 10): (PlaceRef & {
   for (const e of index) { const d = Math.hypot(e.x - x, e.z - z); if (d < 12 || d > r || e.kind === 'Street' || !(e.w > 1 || USEFUL.test(e.kind))) continue; out.push({ ...e, d }) }
   out.sort((a, b) => a.d - a.w * 60 - (b.d - b.w * 60)); return out.filter((e) => !seen.has(e.name) && seen.add(e.name)).slice(0, limit);
 }
+/** mapped places between two distances, for passengers and deliveries */
+export function placesBetween(x: number, z: number, r0: number, r1: number, kind: RegExp): PlaceRef[] {
+  index ??= build(); return index.filter((e) => { const d = Math.hypot(e.x - x, e.z - z); return d > r0 && d < r1 && e.kind !== 'Street' && kind.test(e.kind) && e.name.length < 44 }).map(({ name, kind: k, x: a, z: b, landmark, osm }) => ({ name, kind: k, x: a, z: b, landmark, osm }));
+}

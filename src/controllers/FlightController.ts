@@ -15,6 +15,8 @@ export class FlightController implements Controller {
   speed = 55; // metres per second at full stick, wheel or slider adjusts
   targetAgl: number | null = null;
   orbit: { c: THREE.Vector3; r: number; h: number; a: number; w: number } | null = null;
+  /** a timed flight limits the speed and keeps the camera at the start until the countdown ends */
+  cap = Infinity; hold = false;
   private wish = new THREE.Vector3();
 
   enter(from: Pose) {
@@ -54,7 +56,7 @@ export class FlightController implements Controller {
     }
     this.yaw -= input.dx * 0.0026; this.pitch = THREE.MathUtils.clamp(this.pitch - input.dy * 0.0026, -1.5, 1.35);
     if (input.wheel) this.speed = THREE.MathUtils.clamp(this.speed * (1 - input.wheel * 0.08), 4, 400);
-    const v = this.speed * (down('ShiftLeft', 'ShiftRight') ? 2.6 : 1), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    const v = this.hold ? 0 : Math.min(this.cap, this.speed * (down('ShiftLeft', 'ShiftRight') ? 2.6 : 1)), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.wish.set((-sy * f + cy * s) * v, u * v * 0.6, (-cy * f - sy * s) * v);
     // forward follows the nose a little, like a tilting drone
     if (f > 0) this.wish.y += Math.sin(this.pitch) * v * 0.55 * f;

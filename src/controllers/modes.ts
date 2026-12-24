@@ -17,6 +17,8 @@ const S = () => useWorld.getState();
 export const landmarkRef = (id: string): PlaceRef => { const l = landmarkById(id)!, [x, z] = toLocal(l.lon, l.lat); return { name: l.name, kind: l.kind, x, z, landmark: id } };
 export const landmarkRefs = () => LANDMARKS.map((l) => landmarkRef(l.id));
 
+/** a job watches its own stops: `own` keeps the route on screen at arrival, `fixed` also stops it being planned again */
+export const journey = { own: false, fixed: false };
 /** where the visitor currently is, for routing and "nearby" */
 export function here(): { x: number; z: number } {
   const m = rig.mode; if (m === 'walk') return { x: walk.pos.x, z: walk.pos.z }; if (m === 'drive') return { x: drive.pos.x, z: drive.pos.z }; if (m === 'earth') return { x: earth.x, z: earth.z };
@@ -25,7 +27,7 @@ export function here(): { x: number; z: number } {
 export function setMode(m: Mode) {
   if (rig.mode === m) return; const s = S(); if (useFilm.getState().exporting.state === 'running') { s.set({ hint: 'The film is rendering. Cancel the export to leave Drone Tour.' }); return } if (m === 'drive') drive.setCar(s.car);
   rig.switchTo(m); s.set({ mode: m, map2d: m === 'earth' ? s.map2d : false, satellite: m === 'earth' ? s.satellite : false });
-  const r = S().route; if (r && ((m === 'drive' && r.profile !== 'drive') || (m === 'walk' && r.profile !== 'walk'))) routeTo(r.to, m);
+  const r = S().route; if (r && !journey.fixed && ((m === 'drive' && r.profile !== 'drive') || (m === 'walk' && r.profile !== 'walk'))) routeTo(r.to, m);
 }
 /** travel to a place in whatever way suits the current mode */
 export function goTo(p: PlaceRef) {
@@ -55,9 +57,9 @@ export function installModes() {
     const s = S(); walk.third = s.third; drive.cockpit = s.cockpit; U.uDrape.value += ((s.satellite ? 1 : 0) - U.uDrape.value) * Math.min(1, dt * 4);
     acc += dt; if (acc < 0.2 || !s.route || (s.mode !== 'walk' && s.mode !== 'drive')) return; const step = acc; acc = 0;
     const p = here(), pr = progressOn(s.route, p.x, p.z, s.progress?.idx);
-    if (pr.left < 14 && pr.off < 25) { s.set({ hint: `You have arrived at ${s.route.to.name}` }); clearRoute(); return }
+    if (!journey.own && pr.left < 14 && pr.off < 25) { s.set({ hint: `You have arrived at ${s.route.to.name}` }); clearRoute(); return }
     // leaving the route for a few seconds plans a new one from the current position
-    offFor = pr.off > (s.mode === 'drive' ? 28 : 40) ? offFor + step : 0; if (offFor > 3) { offFor = 0; const auto = following(); routeTo(s.route.to, s.mode); if (auto) follow(true); return }
+    offFor = !journey.fixed && pr.off > (s.mode === 'drive' ? 28 : 40) ? offFor + step : 0; if (offFor > 3) { offFor = 0; const auto = following(); routeTo(s.route.to, s.mode); if (auto) follow(true); return }
     s.set({ progress: pr });
   });
 }
