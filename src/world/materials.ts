@@ -71,6 +71,11 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, fogFactor);
 #endif`;
 /** Inject surface code into the stock PBR material so shadows, fog and image-based light keep working. */
+/** three's direct light with more diffuse light added by `code`, which sees dotNL, geometryNormal, geometryViewDir, directLight and material. The gloss stays as it is: it divides by the angle to the light and would explode. */
+export const directPlus = (code: string) => {
+  const out = (THREE.ShaderChunk.lights_physical_pars_fragment as string).replace(/(void RE_Direct_Physical\([^{]*\{\s*float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;)/, `$1\n${code}`);
+  if (!out.includes(code)) console.warn('Extra light not applied: the renderer changed.'); return out;
+};
 export function patchStandard(mat: THREE.MeshStandardMaterial, key: string, p: Patch, extra: Record<string, THREE.IUniform> = {}) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, p.photo ? PHOTO : null, extra);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry } from '../utils/math';
-import { patchStandard } from './materials';
+import { directPlus, patchStandard } from './materials';
 
 /**
  * The street trees of west Bengaluru, all with unit height so that the measured size is just a scale.
@@ -160,10 +160,7 @@ export async function loadLeaves() {
 // ------------------------------------------------------------------ surfaces
 const SWAY = `float sw = sin(uTime * 1.3 + org.x * .05 + position.x * 9.) * .5 + sin(uTime * 2.9 + org.z * .09 + position.z * 13.) * .3; transformed.xz += sw * .010 * (1. + uRain) * position.y * step(.25, aLeaf);`;
 /** leaves are thin: they take light from both sides and glow yellow-green with the sun behind them. Shadows still count, because the light arrives here already shaded. */
-const THIN = (THREE.ShaderChunk.lights_physical_pars_fragment as string).replace(/(void RE_Direct_Physical\([^{]*\{\s*float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;)/, `$1
-  // only the leaf colour gets this extra light: the gloss divides by the angle to the sun and would explode
-  if (vLeaf > .25) { float wrap = saturate(dot(geometryNormal, directLight.direction) * .62 + .30), back = saturate(dot(-geometryViewDir, directLight.direction)); vec3 thin = vec3(wrap) + vec3(1.05, 1., .30) * (.15 + .55 * back * back * back) * (1. - wrap * .6); reflectedLight.directDiffuse += directLight.color * max(thin - dotNL, vec3(0.)) * BRDF_Lambert(material.diffuseColor); }`);
-if (!THIN.includes('float wrap')) console.warn('Leaf light not applied: the renderer changed.');
+const THIN = directPlus(`if (vLeaf > .25) { float wrap = saturate(dot(geometryNormal, directLight.direction) * .62 + .30), back = saturate(dot(-geometryViewDir, directLight.direction)); vec3 thin = vec3(wrap) + vec3(1.05, 1., .30) * (.15 + .55 * back * back * back) * (1. - wrap * .6); reflectedLight.directDiffuse += directLight.color * max(thin - dotNL, vec3(0.)) * BRDF_Lambert(material.diffuseColor); }`);
 
 const material = (near: boolean) => {
   const mat = patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.95, side: near ? THREE.DoubleSide : THREE.FrontSide }), near ? 'leafy' : 'crown', {

@@ -4,7 +4,8 @@ import { groups, G_PLAYER, G_STATIC, G_TRAFFIC, physics, RAPIER } from '../physi
 import { roadNet } from '../navigation/RoadNet';
 import { VSPEC } from '../simulation/TrafficSimulation';
 import { agentFocus, trafficSim } from '../world/Agents';
-import { ownModel, vehicleMaterial } from '../world/agents/vehicles';
+import { personScale, SEAT_HEIGHT, sitting } from '../world/agents/people';
+import { aboard, glassMaterial, MOTORCYCLE, ownModel, vehicleMaterial } from '../world/agents/vehicles';
 import { U } from '../world/materials';
 import { world } from '../world/WorldData';
 import { type Controller, lookAtQuat, makePose, type Pose } from './CameraController';
@@ -40,6 +41,7 @@ export class DriveController implements Controller {
   speed = 0; odo = 0; gear = 1; reverse = false; rpm = 0; throttle = 0; braking = 0; steer = 0; horn = false; hits = 0;
   spawn: { x: number; z: number } | null = null;
   /** passenger or delivery box on board */
+  private glass: THREE.InstancedMesh | null = null;
   load = false; setLoad(on: boolean) { if (on === this.load) return; this.load = on; if (this.mesh) this.dress() }
   /** keeps the brakes on: the countdown of a timed drive, or a passenger getting in */
   hold = false;
@@ -61,9 +63,11 @@ export class DriveController implements Controller {
   }
   setCar(id: string) { const s = CARS.find((c) => c.id === id); if (!s || s === this.spec) return; this.spec = s; this.dress(); if (this.body) this.rebuild() }
   private dress() {
-    if (this.mesh) { driveGroup.remove(this.mesh); this.mesh.geometry.dispose() }
-    const g = ownModel(this.spec.id, this.spec.type, this.load); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(4), 4)); const m = new THREE.InstancedMesh(g, vehicleMaterial, 1);
+    if (this.mesh) { driveGroup.remove(this.mesh); this.mesh.geometry.dispose(); if (this.glass) this.glass.geometry.dispose(); this.mesh.clear(); this.glass = null }
+    const { solid: g, glass } = ownModel(this.spec.id, this.spec.type, this.load); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(4), 4)); const m = new THREE.InstancedMesh(g, vehicleMaterial, 1);
     m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(0xc4741c)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.mesh = m; driveGroup.add(m);
+    if (glass) { glass.setAttribute('iState', g.attributes.iState); const q = new THREE.InstancedMesh(glass, glassMaterial, 1); q.setMatrixAt(0, new THREE.Matrix4()); q.frustumCulled = false; this.glass = q; m.add(q) }
+    aboard(this.spec.id === 'bike' ? MOTORCYCLE : this.spec.type, 0.31, true, this.spec.id === 'auto' && this.load).slice(0, this.spec.id === 'auto' ? 2 : 1).forEach((q, i) => { const p = sitting(i, q.kind, q.pose, q.tone); p.position.set(q.at[0], q.at[1] - SEAT_HEIGHT * personScale(q.kind, q.tone), q.at[2]); m.add(p) });
     headlight.scale.set(this.spec.id === 'bike' ? 2.6 : 4.2, 1, 19); headlight.position.set(0, 0.12, this.spec.hz); m.add(headlight);
   }
   /** nearest lane, facing the legal way; prefers the way the camera is looking */

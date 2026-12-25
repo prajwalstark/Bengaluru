@@ -5,7 +5,7 @@ import { QUALITY } from '../performance/LODManager';
 import type { Chunk } from '../performance/WorldStreaming';
 import { useWorld } from '../state/worldStore';
 import { crowdSpots } from './Agents';
-import { paintOf, parkedFar, parkedModels, vehicleMaterial } from './agents/vehicles';
+import { glassMaterial, paintOf, parkedFar, parkedFine, parkedModels, vehicleMaterial } from './agents/vehicles';
 import { addSystem, engine } from './engine';
 import { metroGround } from './landmarks/metro';
 import { box, busStops, cyl, paint, propMat } from './StreetFurniture';
@@ -66,11 +66,12 @@ export function propsOf(c: Chunk): Prop[] {
 
 const CAP = 700;
 class StreetProps {
-  group = new THREE.Group(); near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; fixed: Record<string, THREE.InstancedMesh> = {};
+  group = new THREE.Group(); fine: THREE.InstancedMesh[]; glass: (THREE.InstancedMesh | null)[]; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; fixed: Record<string, THREE.InstancedMesh> = {};
   constructor() {
     const car = (g: THREE.BufferGeometry) => { const m = new THREE.InstancedMesh(g, vehicleMaterial, CAP); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4)); m.setColorAt(0, new THREE.Color()); return m };
+    const F = parkedFine(); this.fine = F.map((v) => car(v.solid)); this.glass = F.map((v, k) => { if (!v.glass) return null; const m = new THREE.InstancedMesh(v.glass, glassMaterial, 1); m.instanceMatrix = this.fine[k].instanceMatrix; m.count = 0; m.frustumCulled = false; this.group.add(m); return m });
     this.near = parkedModels().map(car); this.far = parkedFar().map(car); for (const n of NAMES) this.fixed[n] = new THREE.InstancedMesh(PROP_MODELS[n], propMat, CAP);
-    for (const m of [...this.near, ...this.far, ...Object.values(this.fixed)]) { m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m) } for (const m of this.far) m.castShadow = false;
+    for (const m of [...this.fine, ...this.near, ...this.far, ...Object.values(this.fixed)]) { m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m) } for (const m of this.far) m.castShadow = false;
   }
   /** every fixed item of these blocks as plain matrices, for the Blender export */
   matrices(chunks: Chunk[]) {
@@ -86,12 +87,13 @@ class StreetProps {
     for (const c of engine.streaming.chunks.values()) {
       if (Math.max(Math.abs(cam.x - c.x), Math.abs(cam.z - c.z)) - S > R) continue;
       for (const p of propsOf(c)) {
-        const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > R) continue; const v = p.kind === 0 ? ((p.tint * 7.3) % 1 < 0.55 ? 5 : 4) : p.kind === 7 ? 3 : p.kind === 1 ? Math.floor(p.tint * 8.99) % CAR_KINDS : -1, m = v < 0 ? this.fixed[KIND_MODEL[p.kind]] : d < Math.max(30, R * 0.3) ? this.near[v] : this.far[v], i = count.get(m) ?? 0; if (i >= CAP) continue; count.set(m, i + 1);
+        const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > R) continue; const v = p.kind === 0 ? ((p.tint * 7.3) % 1 < 0.55 ? 5 : 4) : p.kind === 7 ? 3 : p.kind === 1 ? Math.floor(p.tint * 8.99) % CAR_KINDS : -1, m = v < 0 ? this.fixed[KIND_MODEL[p.kind]] : d < q.vehicleFine ? this.fine[v] : d < Math.max(30, R * 0.3) ? this.near[v] : this.far[v], i = count.get(m) ?? 0; if (i >= CAP) continue; count.set(m, i + 1);
         // two-wheelers rest on the side stand
         m.setMatrixAt(i, this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.setFromEuler(this.E.set(0, p.yaw, p.kind === 0 ? 0.14 : 0)), this.S.setScalar(1))); if (v >= 0) m.setColorAt(i, paintOf(Math.min(v, 4), (p.tint * 13.7) % 1));
       }
     }
-    for (const m of [...this.near, ...this.far, ...Object.values(this.fixed)]) { m.count = count.get(m) ?? 0; m.visible = m.count > 0; if (!m.count) continue; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
+    this.glass.forEach((g, k) => { if (g) { g.count = count.get(this.fine[k]) ?? 0; g.visible = g.count > 0 } });
+    for (const m of [...this.fine, ...this.near, ...this.far, ...Object.values(this.fixed)]) { m.count = count.get(m) ?? 0; m.visible = m.count > 0; if (!m.count) continue; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
   }
 }
 let inst: StreetProps | undefined;

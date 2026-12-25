@@ -12,12 +12,13 @@ export interface QualityProfile {
   shadow: number; // shadow map size, 0 = off
   pixelRatio: number;
   post: boolean; ao: boolean; reflections: boolean;
+  vehicleFine: number; // clear glass and cabins within this many metres
   vehicles: number; pedestrians: number; // multipliers on simulated agents
   workers: number;
 }
 export const QUALITY: Record<Quality, QualityProfile> = {
-  low: { chunkRadius: 900, aerialRadius: 2200, detailRadius: 0, treeFar: 900, treeRound: 110, treeNear: 28, treeFine: 0, treeShade: 0, treeDensity: 0.35, lampRadius: 200, propRadius: 70, shadow: 0, pixelRatio: 0.75, post: false, ao: false, reflections: false, vehicles: 0.4, pedestrians: 0.35, workers: 2 },
-  medium: { chunkRadius: 1500, aerialRadius: 4000, detailRadius: 260, treeFar: 1800, treeRound: 420, treeNear: 90, treeFine: 22, treeShade: 22, treeDensity: 0.6, lampRadius: 300, propRadius: 150, shadow: 2048, pixelRatio: 1, post: true, ao: false, reflections: false, vehicles: 0.7, pedestrians: 0.7, workers: 2 },
-  high: { chunkRadius: 2400, aerialRadius: 7000, detailRadius: 420, treeFar: 3200, treeRound: 600, treeNear: 150, treeFine: 36, treeShade: 60, treeDensity: 0.85, lampRadius: 450, propRadius: 240, shadow: 4096, pixelRatio: 1.25, post: true, ao: true, reflections: true, vehicles: 1, pedestrians: 1, workers: 3 },
-  ultra: { chunkRadius: 4000, aerialRadius: 12000, detailRadius: 700, treeFar: 6000, treeRound: 900, treeNear: 230, treeFine: 50, treeShade: 100, treeDensity: 1, lampRadius: 700, propRadius: 360, shadow: 4096, pixelRatio: 2, post: true, ao: true, reflections: true, vehicles: 1.3, pedestrians: 1.4, workers: 4 },
+  low: { chunkRadius: 900, aerialRadius: 2200, detailRadius: 0, treeFar: 900, treeRound: 110, treeNear: 28, treeFine: 0, treeShade: 0, treeDensity: 0.35, lampRadius: 200, propRadius: 70, shadow: 0, pixelRatio: 0.75, post: false, ao: false, reflections: false, vehicleFine: 12, vehicles: 0.4, pedestrians: 0.35, workers: 2 },
+  medium: { chunkRadius: 1500, aerialRadius: 4000, detailRadius: 260, treeFar: 1800, treeRound: 420, treeNear: 90, treeFine: 22, treeShade: 22, treeDensity: 0.6, lampRadius: 300, propRadius: 150, shadow: 2048, pixelRatio: 1, post: true, ao: false, reflections: false, vehicleFine: 26, vehicles: 0.7, pedestrians: 0.7, workers: 2 },
+  high: { chunkRadius: 2400, aerialRadius: 7000, detailRadius: 420, treeFar: 3200, treeRound: 600, treeNear: 150, treeFine: 36, treeShade: 60, treeDensity: 0.85, lampRadius: 450, propRadius: 240, shadow: 4096, pixelRatio: 1.25, post: true, ao: true, reflections: true, vehicleFine: 45, vehicles: 1, pedestrians: 1, workers: 3 },
+  ultra: { chunkRadius: 4000, aerialRadius: 12000, detailRadius: 700, treeFar: 6000, treeRound: 900, treeNear: 230, treeFine: 50, treeShade: 100, treeDensity: 1, lampRadius: 700, propRadius: 360, shadow: 4096, pixelRatio: 2, post: true, ao: true, reflections: true, vehicleFine: 70, vehicles: 1.3, pedestrians: 1.4, workers: 4 },
 };

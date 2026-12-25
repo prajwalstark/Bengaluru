@@ -67,7 +67,7 @@ Blender can render the same film with true shadows, reflections and bounced ligh
 npm run blender -- --size 1080p
 ```
 
-The app writes out each shot (buildings, streets, trees, and every vehicle, train and person for every frame), Blender rebuilds it, and FFmpeg adds the titles and soundtrack. The app's own surface shaders are translated into Blender materials, so windows, shop fronts, signs and road paint match. Run the same command again after an interruption and it carries on.
+The app writes out each shot (buildings, streets, trees, and every vehicle, train and person for every frame), Blender rebuilds it, and FFmpeg adds the titles and soundtrack. The app's own surface shaders are translated into Blender materials, so windows, shop fronts, signs and road paint match. Trees, people and vehicles in this render are the earlier models. Run the same command again after an interruption and it carries on.
 
 It uses full ray tracing (Cycles, 24 samples), about 6 to 17 seconds per 1080p frame on a MacBook Air, or just over 5 hours for the whole film. On a Mac it keeps the computer awake, but closing the lid still pauses it.
 
@@ -87,6 +87,6 @@ Render then rebuilds the site on every push. Phones and tablets start on Medium 
 npm test
 ```
 
-This drives the real app in a headless browser: map accuracy, traffic rules, people and pavement items against building footprints, walking and driving, every job from start to score, the interface, the film's flight path against solid buildings, exports, and measured sound levels. The `gpu` suite makes shader maths as strict as on real graphics chips, checks that nothing turns black, that trees do not flare in the sun and that the surface and leaf photographs load. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
+This drives the real app in a headless browser: map accuracy, traffic rules, people and pavement items against building footprints, walking and driving, every job from start to score, the interface, the film's flight path against solid buildings, exports, and measured sound levels. The `gpu` suite makes shader maths as strict as on real graphics chips, checks that nothing turns black, that trees do not flare in the sun that cars seen close are clear, and that the surface and leaf photographs load. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and [docs/DATA.md](docs/DATA.md) for what is real, what is generated, and licences.

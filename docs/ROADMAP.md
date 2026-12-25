@@ -65,10 +65,14 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] The speckled line at eye level on High is gone
 - [x] Photo grain and relief on roads, pavements, walls, roofs, stone landmarks and bark; peeling paint, bare brick and interlocking pavers. 1.7 MB, 0.9 MB on Low, which leaves out the relief
 - [x] Trees rebuilt: rain tree, gulmohar, mango-like round trees with some pink tabebuias, coconut and ashoka, with branching limbs and sprays of photographed leaves that glow with the sun behind them. Real leaves on Low too. 0.4 MB
-- [ ] Clearer car glass and paint, more natural people, closer landmark models
-- [ ] The new surfaces and trees in the Blender render, which keeps the earlier ones
+- [x] People sculpted as solid bodies: faces with eyes that blink, lips, beards and bindis, fingers, soft light on skin, folds and prints in the cloth, sarees and dupattas laid over the body
+- [x] Vehicles rebuilt: lacquered paint that mirrors sky and street, wheels in real openings, lamps, grilles and number plates. Close by (12 m on Low, 26 on Medium, 45 on High) you look through clear glass at seats, dashboard and the people inside; buses have rows of passengers and are lit at night
+- [x] Riders, drivers and passengers are the same figures as on the pavement, seated. The driver sits on the right, and bus doors are now on the kerb side
+- [ ] Closer models of Orion Mall, World Trade Center, ISKCON and GT World Mall
+- [ ] The new surfaces, trees, people and vehicles in the Blender render, which keeps the earlier ones
 
 ## Not verified yet
+- Speed of the new people and vehicles on real graphics chips. Drawn in turn with the version before on the software renderer: High 2% slower, Medium 2 to 3% faster, Low 6% slower.
 - Speed of the new trees on real graphics chips. Drawn in turn with the version before on the software renderer, High and Medium take the same time; Low takes 6% longer in an open street and up to 28% longer under trees.
 - Frame rate with the new streets, people and vehicles. The version before it ran smoothly on a MacBook Air. Development runs on a software renderer, so the quality tiers are tuned by triangle and draw-call counts.
 - How the soundtrack and city sounds feel to a listener. Levels, tuning and distance response are measured by tests.
