@@ -8,6 +8,7 @@ import { clock, engine } from './engine';
 import { Exposure } from './exposure';
 import { U } from './materials';
 import { photosReady } from './photo';
+import { leavesReady } from './trees';
 import { roadLayer } from './Roads';
 import { world } from './WorldData';
 
@@ -35,7 +36,7 @@ export const lens = { dof: 0, focus: 100, shutter: 0 };
 let expo: Exposure;
 let composer: EffectComposer | null = null, rp: RenderPass, ao: { enabled: boolean; configuration: Record<string, unknown> } | null = null, bloom: BloomEffect, dof: DepthOfFieldEffect, dofPass: EffectPass, mb: MotionBlur, mbPass: EffectPass, smaa: SMAAEffect | null = null, built = '';
 /** the anti-aliasing lookup images load in the background; a film must not start without them */
-export const postReady = () => { if (!photosReady()) return false; const u = smaa?.weightsMaterial.uniforms; return !composer || !u || !!(u.searchTexture.value && u.areaTexture.value) };
+export const postReady = () => { if (!photosReady() || !leavesReady()) return false; const u = smaa?.weightsMaterial.uniforms; return !composer || !u || !!(u.searchTexture.value && u.areaTexture.value) };
 /** the live contact-shading settings, for the tests */
 export const contact = () => ao;
 const size = new THREE.Vector2();

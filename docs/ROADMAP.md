@@ -64,11 +64,12 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] Exposure that settles like an eye (Medium and up); brighter nights and a headlight beam on your own vehicle
 - [x] The speckled line at eye level on High is gone
 - [x] Photo grain and relief on roads, pavements, walls, roofs, stone landmarks and bark; peeling paint, bare brick and interlocking pavers. 1.7 MB, 0.9 MB on Low, which leaves out the relief
-- [ ] Trees with finer leaves, clearer car glass and paint, more natural people, closer landmark models
-- [ ] The new surfaces in the Blender render, which keeps the drawn ones
+- [x] Trees rebuilt: rain tree, gulmohar, mango-like round trees with some pink tabebuias, coconut and ashoka, with branching limbs and sprays of photographed leaves that glow with the sun behind them. Real leaves on Low too. 0.4 MB
+- [ ] Clearer car glass and paint, more natural people, closer landmark models
+- [ ] The new surfaces and trees in the Blender render, which keeps the earlier ones
 
 ## Not verified yet
-- Speed of the new light and surfaces on real graphics chips. On the software renderer a street frame takes 13% longer on Low and about 30% longer on High, nearly all of it for the leaf shadows.
+- Speed of the new trees on real graphics chips. Drawn in turn with the version before on the software renderer, High and Medium take the same time; Low takes 6% longer in an open street and up to 28% longer under trees.
 - Frame rate with the new streets, people and vehicles. The version before it ran smoothly on a MacBook Air. Development runs on a software renderer, so the quality tiers are tuned by triangle and draw-call counts.
 - How the soundtrack and city sounds feel to a listener. Levels, tuning and distance response are measured by tests.
 - Touch controls on a physical phone. They were tested in an emulated one.

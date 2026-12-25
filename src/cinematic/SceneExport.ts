@@ -1,3 +1,4 @@
+import { filmTrees } from './filmTrees';
 import { KINDS } from '../world/agents/people';
 import { PARKED_KINDS } from '../world/agents/vehicles';
 import { PROP_MODELS, streetProps } from '../world/StreetProps';
@@ -14,7 +15,6 @@ import { landmarkGroup } from '../world/Landmarks';
 import { U } from '../world/materials';
 import { lens } from '../world/render';
 import { furniture } from '../world/StreetFurniture';
-import { vegetation } from '../world/Vegetation';
 import { world } from '../world/WorldData';
 import { drone } from './DroneCamera';
 import { type Film, shotStart } from './FlightPath';
@@ -89,8 +89,8 @@ export async function exportScene(film: Film, i: number, put: Put, o: { fps?: nu
   landmarkGroup.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh || !m.visible) return; const g = m.geometry.clone().applyMatrix4(m.matrixWorld), k = lms.length; if ((m as THREE.InstancedMesh).isInstancedMesh) throw new Error('instanced landmark part'); lms.push({ mat: reg(m.material as THREE.Material), index: !!g.index, uv: !!g.attributes.uv }); S.add(`lm${k}/position`, new Float32Array(g.attributes.position.array)); S.add(`lm${k}/normal`, new Float32Array(g.attributes.normal.array)); if (g.index) S.add(`lm${k}/index`, Uint32Array.from(g.index.array)); if (g.attributes.uv) S.add(`lm${k}/uv`, new Float32Array(g.attributes.uv.array)) });
   // one model per kind; the copies are listed separately
   const model = (name: string, g: THREE.BufferGeometry, m: THREE.Material, attrs: string[]) => { reg(m); S.add(`${name}/position`, Float32Array.from(g.attributes.position.array)); S.add(`${name}/normal`, Float32Array.from(g.attributes.normal.array)); if (g.index) S.add(`${name}/index`, Uint32Array.from(g.index.array)); for (const a of attrs) S.add(`${name}/${a}`, Float32Array.from(g.attributes[a].array)) };
-  vegetation.near.forEach((m, k) => model(`tree${k}`, m.geometry, m.material as THREE.Material, ['aLeaf', 'uv'])); textures.set('leaf', ((vegetation.near[0].material as THREE.Material).userData.leaf.image as HTMLCanvasElement).toDataURL('image/png'));
-  const farMat = vegetation.group.children.find((c) => c.userData.habit !== undefined) as THREE.InstancedMesh; vegetation.geoMid.forEach((g, k) => model(`treeM${k}`, g, farMat.material as THREE.Material, ['aLeaf'])); vegetation.geoFar.forEach((g, k) => model(`treeF${k}`, g, farMat.material as THREE.Material, ['aLeaf'])); A.near.forEach((m, k) => model(`veh${k}`, m.geometry, m.material as THREE.Material, ['aCol'])); A.people.slice(0, KINDS).forEach((m, k) => model(`ped${k}`, m.geometry, m.material as THREE.Material, ['aLimb'])); model('train', A.trains.geometry, A.trains.material as THREE.Material, []);
+  const T = filmTrees(); T.near.forEach((g, k) => model(`tree${k}`, g, T.leafy, ['aLeaf', 'uv'])); T.mid.forEach((g, k) => model(`treeM${k}`, g, T.plain, ['aLeaf'])); T.far.forEach((g, k) => model(`treeF${k}`, g, T.plain, ['aLeaf'])); textures.set('leaf', T.leaf.toDataURL('image/png'));
+  A.near.forEach((m, k) => model(`veh${k}`, m.geometry, m.material as THREE.Material, ['aCol'])); A.people.slice(0, KINDS).forEach((m, k) => model(`ped${k}`, m.geometry, m.material as THREE.Material, ['aLimb'])); model('train', A.trains.geometry, A.trains.material as THREE.Material, []);
   model('lamp', F.lamps.values().next().value!.posts.geometry, F.poles.material as THREE.Material, ['aCol']); model('pole', F.poles.geometry, F.poles.material as THREE.Material, ['aCol']); model('stop', F.stops.geometry, F.stops.material as THREE.Material, ['aCol']);
   PR.near.slice(3).forEach((m, k) => model(`veh${8 + k}`, m.geometry, m.material as THREE.Material, ['aCol'])); textures.set('shop', shopCanvas().toDataURL('image/png'));
   const placed = PR.matrices(chunks); for (const [k, g] of Object.entries(PROP_MODELS)) { model(k, g, F.poles.material as THREE.Material, ['aCol']); S.add(`${k}/m`, placed[k as keyof typeof PROP_MODELS]) }

@@ -36,7 +36,7 @@ Press `G` or the Play button.
 
 "Follow for me" works on rides and deliveries, but it earns no tip and a timed drive done that way does not count. Scores stay in your browser.
 
-Shop signs, goods and everything standing on the pavements are invented, because the map does not record them. Streets, buildings and heights are real; [docs/DATA.md](docs/DATA.md) lists which is which.
+Tree positions come from the map and from satellite greenery; their species are a typical Bengaluru mix. Shop signs, goods and everything standing on the pavements are invented, because the map does not record them. Streets, buildings and heights are real; [docs/DATA.md](docs/DATA.md) lists which is which.
 
 On a touch screen a thumb stick replaces the keys. Sound is off until you turn it on in Settings, where each source has its own volume.
 
@@ -87,6 +87,6 @@ Render then rebuilds the site on every push. Phones and tablets start on Medium 
 npm test
 ```
 
-This drives the real app in a headless browser: map accuracy, traffic rules, people and pavement items against building footprints, walking and driving, every job from start to score, the interface, the film's flight path against solid buildings, exports, and measured sound levels. The `gpu` suite makes shader maths as strict as on real graphics chips, checks that nothing turns black and that the surface photographs load. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
+This drives the real app in a headless browser: map accuracy, traffic rules, people and pavement items against building footprints, walking and driving, every job from start to score, the interface, the film's flight path against solid buildings, exports, and measured sound levels. The `gpu` suite makes shader maths as strict as on real graphics chips, checks that nothing turns black, that trees do not flare in the sun and that the surface and leaf photographs load. Name suites to run only those, such as `npm test -- film filmui`. The `corridor` suite drives the full 4.8 km and takes the longest.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and [docs/DATA.md](docs/DATA.md) for what is real, what is generated, and licences.

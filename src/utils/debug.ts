@@ -8,6 +8,7 @@ import { compiled } from '../cinematic/FlightPath';
 import { defaultFilm, TOURS } from '../cinematic/Storyboard';
 import { stepSystems } from '../world/engine';
 import { photosReady } from '../world/photo';
+import { leavesReady } from '../world/trees';
 import { contact, renderFrame } from '../world/render';
 import * as modes from '../controllers/modes';
 import { walk } from '../controllers/WalkController';
@@ -34,5 +35,5 @@ import { flight } from '../controllers/FlightController';
 
 /** Handle for the automated tests and the film renderer. */
 export function installDebug() {
-  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, agentLayer, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, jobs, streetProps, propsOf, PROP_SOLID, roadNet, shopCanvas, physics, planRoute, input, search, nearby, pick, describe, cityAudio, scoreWav: (f: Parameters<typeof scenesOf>[0], a: number, b: number) => { const [l, r] = composeScore(f.shots.reduce((q, s) => q + s.duration, 0), scenesOf(f)); return wav([l.subarray(a * 48000, b * 48000), r.subarray(a * 48000, b * 48000)]) }, exportFilm, exportScene, FilmStage, useFilm, drone, film, compiled, defaultFilm, TOURS, film_: { stepSystems, renderFrame, contact, photosReady } };
+  (window as unknown as { twin: unknown }).twin = { store: useWorld, engine, clock, rig, flight, agentLayer, trafficSim, pedSim, metroSim, world: () => world, lens, environment, walk, drive, earth, modes, jobs, streetProps, propsOf, PROP_SOLID, roadNet, shopCanvas, physics, planRoute, input, search, nearby, pick, describe, cityAudio, scoreWav: (f: Parameters<typeof scenesOf>[0], a: number, b: number) => { const [l, r] = composeScore(f.shots.reduce((q, s) => q + s.duration, 0), scenesOf(f)); return wav([l.subarray(a * 48000, b * 48000), r.subarray(a * 48000, b * 48000)]) }, exportFilm, exportScene, FilmStage, useFilm, drone, film, compiled, defaultFilm, TOURS, film_: { stepSystems, renderFrame, contact, photosReady: () => photosReady() && leavesReady() } };
 }

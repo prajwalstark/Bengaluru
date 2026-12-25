@@ -15,9 +15,10 @@
 | Flyover height | 6.2 m per OSM level, 7% ramps | Estimated; position and extent are real |
 | Terrain | Copernicus GLO-30, rooftops filtered | Real, smoothed |
 | Parks, water, land use | OSM | Real |
-| Trees | 598 mapped in OSM; the rest placed where Sentinel-2 NDVI shows vegetation | Density real, positions generated |
+| Trees | 598 mapped in OSM; the rest placed where Sentinel-2 NDVI shows vegetation | Density real, positions and species generated |
 | Metro alignment and stations | OSM | Real alignment, deck height estimated |
 | Surface grain, stains and relief | Photographs from Poly Haven, packed by `scripts/data/surfaces.py` | Real materials, not of these streets; colours and placement generated |
+| Leaves | Photographs from Poly Haven, arranged into sprays by `scripts/data/leaves.py`; the coconut frond is drawn | Real leaves of similar plants, not of these species |
 | Signals and crossings | OSM nodes | Real positions, timing generated |
 | Street lamps | Spaced along roads | Generated |
 | People and vehicles | Modelled in code, moved along the mapped roads and pavements | Generated |
@@ -38,6 +39,7 @@ building and road keeps its OSM id, so it can be traced back.
 - Copernicus DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved
 - Sentinel-2: contains modified Copernicus Sentinel data 2026
 - Surface photographs: [Poly Haven](https://polyhaven.com), CC0 (asphalt_04, gravel_embedded_concrete, concrete_floor_02, concrete_pavers_02, brown_mud_dry, leafy_grass, plaster_grey_04, cracked_concrete_wall, concrete_layers_02, red_brick, bark_brown_02)
+- Leaf photographs: [Poly Haven](https://polyhaven.com), CC0 (jacaranda_tree, island_tree_01)
 - Overture Maps places: CDLA-Permissive 2.0
 
 Attribution is always visible in the app and is burned into the film's closing card.
