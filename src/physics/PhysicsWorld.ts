@@ -87,6 +87,12 @@ export class Physics {
     let r = this.R.get('r'); if (!r) this.R.set('r', (r = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }))); r.origin = o; r.dir = d;
     const h = this.w.castRay(r, max, true, undefined, group); return h ? h.timeOfImpact : max;
   }
+  private balls = new Map<number, RAPIER.Ball>();
+  /** the same for a ball, so a camera keeps clear of what a thin line would slip past; what it already touches at the start does not count */
+  sweep(o: THREE.Vector3, d: THREE.Vector3, max: number, radius: number, group = groups(G_PLAYER, G_STATIC)) {
+    let b = this.balls.get(radius); if (!b) this.balls.set(radius, (b = new RAPIER.Ball(radius)));
+    const h = this.w.castShape(o, { x: 0, y: 0, z: 0, w: 1 }, d, b, 0, max, false, undefined, group); return h ? h.time_of_impact : max;
+  }
 }
 export const physics = new Physics();
 export { RAPIER };

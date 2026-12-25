@@ -26,7 +26,8 @@ const skyMat = new THREE.ShaderMaterial({
       float sunUp = smoothstep(-.12, .05, uSun.y);
       c += uSunC * (.10 * pow(mu, 8.) * (1. - up * .6) + .22 * pow(mu, 64.)) * (1. - uGrey);
       // twilight belt away from the sun
-      c += vec3(.16, .07, .10) * pow(1. - abs(d.y - .12), 12.) * smoothstep(-.14, -.01, uSun.y) * smoothstep(.12, 0., uSun.y) * (1. - uGrey) * .6;
+      // the base must not go below zero (it would, looking straight down): many GPUs then return NaN, which blackens everything lit by the sky
+      c += vec3(.16, .07, .10) * pow(max(1. - abs(d.y - .12), 0.), 12.) * smoothstep(-.14, -.01, uSun.y) * smoothstep(.12, 0., uSun.y) * (1. - uGrey) * .6;
       float disc = smoothstep(.99985, .99993, dot(d, uSun)); c += uSunC * disc * 14. * (1. - uGrey);
       if (uNightS > .01) { vec2 q = d.xz / (d.y + .25) * 190.; vec2 g = floor(q); float s = h(g); c += step(.9965, s) * smoothstep(.45, .0, length(fract(q) - .5)) * (h(g + 3.) * .8 + .1) * smoothstep(.02, .3, d.y) * uNightS * (1. - uCover) * 1.2;
         vec3 md = normalize(vec3(-.45, .55, -.5)); float m = dot(d, md); c += vec3(.9, .92, 1.) * smoothstep(.99992, .99996, m) * uNightS * (1. - uGrey) * 1.4 + vec3(.10, .12, .17) * pow(max(m, 0.), 260.) * uNightS * (1. - uGrey); }
@@ -38,7 +39,7 @@ const skyMat = new THREE.ShaderMaterial({
         c = mix(c, cc, cl * smoothstep(.0, .16, d.y) * .92);
       }
       c = mix(c, uHor, smoothstep(.05, -.01, d.y)); c += uFlash * vec3(.55, .6, .75) * (.4 + .6 * up);
-      gl_FragColor = vec4(c, 1.);
+      gl_FragColor = vec4(max(c, vec3(0.)), 1.);
     }`,
 });
 

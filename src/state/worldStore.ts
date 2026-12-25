@@ -39,10 +39,13 @@ const q = new URLSearchParams(location.search);
 export const params = q;
 const pick = <T extends string>(k: string, all: readonly T[], d: T): T => (all.includes(q.get(k) as T) ? (q.get(k) as T) : d);
 
+/** phones and tablets start lighter: less to download and to hold in memory. The quality menu can still raise it. */
+const touch = matchMedia('(pointer: coarse)').matches, memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+
 export const useWorld = create<S>((set) => ({
   ready: false, loadLabel: 'Starting', loadProgress: 0, chunksLoaded: 0, chunksWanted: 0,
   mode: 'fly',
-  quality: pick('quality', ['low', 'medium', 'high', 'ultra'] as const, 'high'),
+  quality: pick('quality', ['low', 'medium', 'high', 'ultra'] as const, touch ? (memory <= 4 ? 'low' : 'medium') : 'high'),
   time: pick('time', ['dawn', 'morning', 'afternoon', 'golden', 'sunset', 'blue', 'night'] as const, 'golden'),
   weather: pick('weather', ['clear', 'cloudy', 'overcast', 'lightRain', 'heavyRain', 'fog'] as const, 'clear'),
   traffic: pick('traffic', ['low', 'medium', 'high', 'rush'] as const, 'medium'),

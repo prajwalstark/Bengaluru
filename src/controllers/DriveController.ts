@@ -45,7 +45,7 @@ export class DriveController implements Controller {
   route: { pts: [number, number, number][]; i: number; on: boolean } | null = null;
   private body: RAPIER.RigidBody | null = null; private ctl: DynamicRayCastVehicleController | null = null;
   private mesh: THREE.InstancedMesh | null = null; private cab = new THREE.Group(); private wheelMesh: THREE.Object3D;
-  private camYaw = 0; private orbit = new THREE.Vector2(); private look = new THREE.Vector2(); private idle = 0; private acc = 0; private ready = false; private dist = 7.2; private cam = new THREE.Vector3(); private stuck = 0; private jam = 0; private back = 0; private tries = 0; private heldAt = 0; private lean = 0;
+  private camYaw = 0; private orbit = new THREE.Vector2(); private look = new THREE.Vector2(); private idle = 0; private acc = 0; private ready = false; private dist = 7.2; private boom = 7.2; private cam = new THREE.Vector3(); private stuck = 0; private jam = 0; private back = 0; private tries = 0; private heldAt = 0; private lean = 0;
 
   constructor() {
     const dark = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.85 }), trim = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.6 });
@@ -174,7 +174,9 @@ export class DriveController implements Controller {
     }
     this.pose.fov = 58 + Math.min(12, Math.abs(this.speed) * 0.4); let d = this.yaw - this.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.camYaw += d * (dt ? 1 - Math.exp(-dt * 4.2) : 1);
     const y = this.camYaw + this.orbit.x, el = 0.24 + this.orbit.y, tgt = new THREE.Vector3(this.pos.x, this.pos.y + 1.25, this.pos.z), dir = new THREE.Vector3(-Math.sin(y) * Math.cos(el), Math.sin(el), -Math.cos(y) * Math.cos(el)); let r = this.dist + Math.abs(this.speed) * 0.06;
-    if (physics.ok && this.ready) r = Math.max(1.8, Math.min(r, physics.ray(tgt, dir, r + 0.4) - 0.4)); const want = tgt.clone().addScaledVector(dir, r); want.y = Math.max(want.y, world.h(want.x, want.z) + 0.5);
+    if (physics.ok && this.ready) r = Math.max(1.8, Math.min(r, physics.ray(tgt, dir, r + 0.4) - 0.4, physics.sweep(tgt, dir, r, 0.4)));
+    this.boom = !dt || r < this.boom ? r : this.boom + (r - this.boom) * (1 - Math.exp(-dt * 3)); r = this.boom; // in at once, back out gently
+    const want = tgt.clone().addScaledVector(dir, r); want.y = Math.max(want.y, world.h(want.x, want.z) + 0.5);
     this.cam.copy(want); this.pose.pos.copy(this.cam); lookAtQuat(this.cam, tgt.add(new THREE.Vector3(Math.sin(this.yaw) * 2, 0, Math.cos(this.yaw) * 2)), this.pose.quat);
   }
 }
