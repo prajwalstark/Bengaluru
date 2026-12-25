@@ -13,10 +13,11 @@ const skyMat = new THREE.ShaderMaterial({
   uniforms: {
     uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) },
     uCover: { value: 0.3 }, uGrey: { value: 0 }, uNightS: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise, uFlash: { value: 0 },
+    uBounce: { value: new THREE.Color() }, uAsLight: { value: 0 }, // set while the sky is baked into the light that falls on everything
   },
   vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`,
   fragmentShader: /* glsl */ `
-    varying vec3 vD; uniform vec3 uZen, uHor, uSunC, uSun; uniform float uCover, uGrey, uNightS, uTime, uFlash; uniform sampler2D uNoise;
+    varying vec3 vD; uniform vec3 uZen, uHor, uSunC, uSun; uniform float uCover, uGrey, uNightS, uTime, uFlash, uAsLight; uniform vec3 uBounce; uniform sampler2D uNoise;
     float n(vec2 p){ return texture2D(uNoise, p / 256.).r; }
     float f(vec2 p){ float a = 0., w = .5; for (int i = 0; i < 5; i++) { a += w * n(p); p = p * 2.03 + 11.7; w *= .5; } return a; }
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
@@ -39,6 +40,8 @@ const skyMat = new THREE.ShaderMaterial({
         c = mix(c, cc, cl * smoothstep(.0, .16, d.y) * .92);
       }
       c = mix(c, uHor, smoothstep(.05, -.01, d.y)); c += uFlash * vec3(.55, .6, .75) * (.4 + .6 * up);
+      // as a light: the lower half is sunlit ground, not sky, and the blue is toned down the way a camera's white balance does
+      if (uAsLight > .5) { c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, .62) * vec3(1.04, 1., .95); c = mix(c, uBounce, smoothstep(.03, -.16, d.y)); }
       gl_FragColor = vec4(max(c, vec3(0.)), 1.);
     }`,
 });
@@ -90,7 +93,11 @@ export function Environment() {
       if (night) SUN.color.setRGB(0.10, 0.13, 0.22).multiplyScalar((1 - e.weather.grey * 0.8) * 1.3); else SUN.color.copy(e.sky.sun);
       SUN.intensity = 1.15 + e.flash * 2; if (!night) dir.y = Math.max(dir.y, 0.035);
       HEMI.color.copy(e.sky.zenith).lerp(e.sky.horizon, 0.45); HEMI.groundColor.copy(e.sky.horizon).multiplyScalar(0.32).lerp(e.sky.sun, 0.03);
-      HEMI.intensity = 0.55 * e.sky.ambient;
+      // sunlight and skylight thrown back up by roads and roofs, warm because dust and concrete are
+      const sunk = (Math.max(e.sunDir.y, 0) * SUN.intensity * 0.62) / Math.PI, bounce = m.uBounce.value as THREE.Color;
+      bounce.copy(e.sky.sun).multiplyScalar(sunk); bounce.r += e.sky.horizon.r * 0.55; bounce.g += e.sky.horizon.g * 0.55; bounce.b += e.sky.horizon.b * 0.55; bounce.r *= 0.34; bounce.g *= 0.29; bounce.b *= 0.235; bounce.lerp(e.sky.horizon, e.sky.night);
+      if (!night) { const l = HEMI.color.r * 0.3 + HEMI.color.g * 0.59 + HEMI.color.b * 0.11; HEMI.color.lerp(new THREE.Color(l * 1.05, l, l * 0.94), 0.45); HEMI.groundColor.copy(bounce) }
+      HEMI.intensity = 0.55 * e.sky.ambient * (1 + 2.4 * e.sky.night); // at night the glow of the city itself
       if (night || e.sky.night > 0.5) { const n = e.sky.night; HEMI.color.r += 0.2 * n; HEMI.color.g += 0.175 * n; HEMI.color.b += 0.18 * n; HEMI.groundColor.r += 0.3 * n; HEMI.groundColor.g += 0.2 * n; HEMI.groundColor.b += 0.11 * n }
       // one stabilised shadow map that widens with altitude
       if (SUN.castShadow !== q.shadow > 0) SUN.castShadow = q.shadow > 0;
@@ -109,9 +116,9 @@ export function Environment() {
       // refresh image-based light only when the sky has visibly moved
       const id = [e.hour.toFixed(1), e.weather.cover.toFixed(1), e.weather.grey.toFixed(1), (e.weather.sun * 5).toFixed(0)].join();
       if (id !== stamp && (clock.fixed || clock.t - lastEnv > 0.25)) {
-        stamp = id; lastEnv = clock.t; const old = env; env = pmrem.fromScene(skyScene, 0, 0.1, 50); scene.environment = env.texture; old?.dispose();
+        stamp = id; lastEnv = clock.t; const old = env; m.uAsLight.value = 1; env = pmrem.fromScene(skyScene, 0, 0.1, 50); m.uAsLight.value = 0; scene.environment = env.texture; old?.dispose();
       }
-      scene.environmentIntensity = 0.62 * e.sky.ambient;
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.78, 1.5, e.sky.night) * e.sky.ambient;
     });
     return () => { off(); scene.remove(dome, HEMI, SUN, SUN.target); env?.dispose(); pmrem.dispose() };
   }, [scene, gl]);

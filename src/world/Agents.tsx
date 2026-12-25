@@ -15,6 +15,7 @@ import { metroSim } from './Landmarks';
 import { U } from './materials';
 import { busStops } from './StreetFurniture';
 import { world } from './WorldData';
+import { beamMaterial, beamShape } from './beams';
 
 let traffic: TrafficSimulation | undefined, peds: PedestrianSimulation | undefined;
 export const trafficSim = () => (traffic ??= new TrafficSimulation(busStops().map((b) => [b.x, b.z])));
@@ -44,8 +45,7 @@ class AgentLayer {
       for (const [n, s] of attr) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s).setUsage(THREE.DynamicDrawUsage)); if (color) i.setColorAt(0, new THREE.Color()); this.group.add(i); return i;
     };
     this.near = VEH_NEAR.map((g) => mk(g, vehicleMaterial, 220, [['iState', 4]])); this.far = VEH_FAR.map((g) => mk(g, vehicleMaterial, CAP, [['iState', 4]])); this.people = [...PEOPLE, ...PEOPLE_FAR].map((g, k) => { const m = mk(g, peopleMaterial, k < KINDS ? 160 : 700, [['iAnim', 4]], false); m.customDepthMaterial = peopleShadow; return m }); this.trains = mk(trainCar(), trainMaterial, 40 * CARS, [['iEnd', 1]]);
-    const bg = new THREE.PlaneGeometry(1, 1, 1, 4).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
-    this.beams = mk(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec2 v; void main(){ v = vec2(position.x * 2., position.z); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float uNight; void main(){ float w = mix(.35, 1., v.y), a = smoothstep(w, 0., abs(v.x)) * smoothstep(0., .12, v.y) * pow(max(1. - v.y, 0.), 1.5); gl_FragColor = vec4(vec3(1., .9, .72) * a * uNight * .5, 1.); }' }), 500, [], false); this.beams.castShadow = this.beams.receiveShadow = false; this.beams.renderOrder = 5;
+    this.beams = mk(beamShape(), beamMaterial, 500, [], false); this.beams.castShadow = this.beams.receiveShadow = false; this.beams.renderOrder = 5;
   }
   private vis(x: number, y: number, z: number, r: number) { this.sph.center.set(x, y, z); this.sph.radius = r; return this.fr.intersectsSphere(this.sph) }
 

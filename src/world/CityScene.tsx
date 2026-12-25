@@ -27,6 +27,7 @@ import { RouteLine } from './RouteLine';
 import { Roads } from './Roads';
 import { StreetFurniture } from './StreetFurniture';
 import { PavementProps } from './StreetProps';
+import { loadPhotos } from './photo';
 import { Terrain } from './Terrain';
 import { Vegetation } from './Vegetation';
 import { world } from './WorldData';
@@ -38,7 +39,7 @@ function Loop() {
     engine.renderer = gl; engine.scene = scene; engine.camera = camera as THREE.PerspectiveCamera;
     const d = installAudio(), c = installEditor(gl.domElement), a = bindInput(gl.domElement), b = onClick(gl.domElement, (x, y) => { if (rig.mode !== 'drone') pick(x, y) }); return () => { a(); b(); c(); d() };
   }, [gl, scene, camera]);
-  useEffect(() => { engine.streaming.setQuality(QUALITY[quality]) }, [quality]);
+  useEffect(() => { engine.streaming.setQuality(QUALITY[quality]); loadPhotos(quality !== 'low') }, [quality]);
   useEffect(() => { gl.setPixelRatio(Math.min(QUALITY[quality].pixelRatio, Math.max(1, devicePixelRatio)) * frameStats.scale) }, [gl, quality, size]);
   const boot = useRef(true);
   useFrame((_, delta) => {

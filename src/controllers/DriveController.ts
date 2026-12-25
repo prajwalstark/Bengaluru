@@ -10,6 +10,7 @@ import { world } from '../world/WorldData';
 import { type Controller, lookAtQuat, makePose, type Pose } from './CameraController';
 import { axis, down, input } from './input';
 import { groundUnderView } from './WalkController';
+import { beamMaterial, beamShape } from '../world/beams';
 
 export interface CarSpec { id: string; label: string; type: number; hue: number; mass: number; hx: number; hy: number; hz: number; wx: number; wzF: number; wzR: number; r: number; power: number; vmax: number; seat: [number, number, number]; gears: number[] }
 export const CARS: CarSpec[] = [
@@ -20,6 +21,7 @@ export const CARS: CarSpec[] = [
 ];
 
 export const driveGroup = new THREE.Group();
+const headlight = new THREE.Mesh(beamShape(), beamMaterial); headlight.renderOrder = 5;
 const windscreen = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uRain: U.uRain },
   vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -62,6 +64,7 @@ export class DriveController implements Controller {
     if (this.mesh) { driveGroup.remove(this.mesh); this.mesh.geometry.dispose() }
     const g = ownModel(this.spec.id, this.spec.type, this.load); g.setAttribute('iState', new THREE.InstancedBufferAttribute(new Float32Array(4), 4)); const m = new THREE.InstancedMesh(g, vehicleMaterial, 1);
     m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(0xc4741c)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.mesh = m; driveGroup.add(m);
+    headlight.scale.set(this.spec.id === 'bike' ? 2.6 : 4.2, 1, 19); headlight.position.set(0, 0.12, this.spec.hz); m.add(headlight);
   }
   /** nearest lane, facing the legal way; prefers the way the camera is looking */
   static lane(x: number, z: number, yaw = 0) {

@@ -5,7 +5,9 @@ import { frameStats } from '../performance/AdaptiveQuality';
 import { QUALITY } from '../performance/LODManager';
 import { useWorld } from '../state/worldStore';
 import { clock, engine } from './engine';
+import { Exposure } from './exposure';
 import { U } from './materials';
+import { photosReady } from './photo';
 import { roadLayer } from './Roads';
 import { world } from './WorldData';
 
@@ -30,21 +32,26 @@ class MotionBlur extends Effect {
 /** depth of field and motion blur requests from the cinematic camera */
 export const lens = { dof: 0, focus: 100, shutter: 0 };
 
+let expo: Exposure;
 let composer: EffectComposer | null = null, rp: RenderPass, ao: { enabled: boolean; configuration: Record<string, unknown> } | null = null, bloom: BloomEffect, dof: DepthOfFieldEffect, dofPass: EffectPass, mb: MotionBlur, mbPass: EffectPass, smaa: SMAAEffect | null = null, built = '';
 /** the anti-aliasing lookup images load in the background; a film must not start without them */
-export const postReady = () => { const u = smaa?.weightsMaterial.uniforms; return !composer || !u || !!(u.searchTexture.value && u.areaTexture.value) };
+export const postReady = () => { if (!photosReady()) return false; const u = smaa?.weightsMaterial.uniforms; return !composer || !u || !!(u.searchTexture.value && u.areaTexture.value) };
+/** the live contact-shading settings, for the tests */
+export const contact = () => ao;
 const size = new THREE.Vector2();
 function build(gl: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, withAO: boolean) {
   composer?.dispose(); gl.getSize(size);
   composer = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   composer.addPass((rp = new RenderPass(scene, cam)));
   if (withAO) {
-    const p = new N8AOPostPass(scene, cam, size.x, size.y); Object.assign(p.configuration, { aoRadius: 5, distanceFalloff: 1, intensity: 2.2, halfRes: true, gammaCorrection: false, color: new THREE.Color(0x05070a) }); p.setQualityMode('Medium'); composer.addPass(p); ao = p;
+    const p = new N8AOPostPass(scene, cam, size.x, size.y); Object.assign(p.configuration, { aoRadius: 5, distanceFalloff: 1, intensity: 2.2, halfRes: true, gammaCorrection: false, color: new THREE.Color(0x0a0806) });
+    (p as unknown as { autoDetectTransparency: boolean }).autoDetectTransparency = false; p.configuration.transparencyAware = false; // it would take road paint seen edge-on for glass and leave a speckled line at eye level
+    p.setQualityMode('Medium'); composer.addPass(p); ao = p;
   } else ao = null;
   mb = new MotionBlur(); mbPass = new EffectPass(cam, mb); composer.addPass(mbPass);
   dof = new DepthOfFieldEffect(cam, { worldFocusDistance: 100, worldFocusRange: 60, bokehScale: 3, resolutionScale: 0.5 }); dofPass = new EffectPass(cam, dof); composer.addPass(dofPass);
   bloom = new BloomEffect({ intensity: 0.55, luminanceThreshold: 1, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.72 });
-  composer.addPass(new EffectPass(cam, bloom, new VignetteEffect({ darkness: 0.36, offset: 0.24 }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), (smaa = new SMAAEffect())));
+  composer.addPass(new EffectPass(cam, bloom, (expo = new Exposure()), new VignetteEffect({ darkness: 0.36, offset: 0.24 }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), (smaa = new SMAAEffect())));
   composer.setSize(size.x, size.y);
 }
 
@@ -81,5 +88,5 @@ function draw() {
   if (ao) { ao.enabled = agl < 500; ao.configuration.aoRadius = THREE.MathUtils.clamp(agl * 0.08, 2.5, 14) }
   bloom.intensity = 0.4 + U.uNight.value * 0.55; mb.track(cam, lens.shutter * (clock.dt ? Math.min(1, 1 / 30 / clock.dt) : 0)); mbPass.enabled = lens.shutter > 0;
   dofPass.enabled = lens.dof > 0.02; if (dofPass.enabled) { dof.bokehScale = lens.dof * 4; dof.cocMaterial.focusDistance = Math.min(1, lens.focus / cam.far); dof.cocMaterial.worldFocusDistance = lens.focus; dof.cocMaterial.worldFocusRange = lens.focus * 0.9 }
-  composer!.render(clock.dt || 0.016);
+  expo.follow(cam.position); composer!.render(clock.dt || 0.016);
 }

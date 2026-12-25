@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchStandard } from '../materials';
+import { LAYER } from '../photo';
 
 const WORLD_VARYINGS = { vertexHead: 'varying vec3 vW; varying vec3 vWN;', vertexMain: 'vW = (modelMatrix * vec4(position, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);' };
 const WF = 'varying vec3 vW; varying vec3 vWN; float kR, kM; vec3 kG; float br(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }';
 /** world-space facade coordinates: metres along the wall and height */
 const WALL_UV = 'vec3 an = abs(vWN); float wu = abs(vWN.y) > .7 ? vW.x : dot(vW.xz, normalize(vec2(-vWN.z, vWN.x) + 1e-5)), wv = abs(vWN.y) > .7 ? vW.z : vW.y; float dist = length(vW - cameraPosition), aw = max(fwidth(wu), .01), av = max(fwidth(wv), .01); kR = .8; kM = 0.; kG = vec3(0.);';
+/** photograph, repeat in metres, strength and relief for the landmark surfaces that are stone, plaster or concrete */
+const STONE: Record<string, [number, number, number, number]> = { sandstone: [LAYER.concrete, 2.2, 0.55, 0.45], plaster: [LAYER.plaster, 3, 0.9, 0.4], marble: [LAYER.plaster, 2, 0.5, 0.25], concrete: [LAYER.board, 2.4, 1, 0.6], roofDeck: [LAYER.concrete, 2.6, 0.8, 0.5], rock: [LAYER.earth, 2.4, 0.8, 1], paving: [LAYER.concrete, 2.3, 0.6, 0.4], hotel: [LAYER.plaster, 3, 0.7, 0.3], tile: [LAYER.concrete, 1.4, 0.5, 0.4], helipad: [LAYER.asphalt, 3, 0.8, 0.4], redRoof: [LAYER.concrete, 2.6, 0.5, 0.4], green: [LAYER.grass, 1.6, 0.9, 0.8] };
+const photoOf = (key: string) => { const s = STONE[key]; return s && `float near = 1. - smoothstep(60., 180., dist); if (near > .01) { bool lie = abs(vWN.y) > .7; vec3 T = lie ? vec3(1., 0., 0.) : normalize(vec3(-vWN.z, 0., vWN.x) + 1e-5), B = lie ? vec3(0., 0., 1.) : vec3(0., 1., 0.); diffuseColor.rgb *= photo(vec2(wu, wv) / ${s[1].toFixed(2)}, ${s[0].toFixed(1)}, near * ${s[2].toFixed(2)} * smoothstep(.2, .5, kR), ${s[3].toFixed(2)}, T, B); }` };
 const surf = (key: string, color: string, p: THREE.MeshStandardMaterialParameters = {}) =>
-  patchStandard(new THREE.MeshStandardMaterial(p), `lm-${key}`, { ...WORLD_VARYINGS, fragHead: WF, color: `${WALL_UV}\n vec3 c;\n${color}\n c *= mix(1., .7, uWet * .6); diffuseColor.rgb = c;`, rough: 'roughnessFactor = kR;', emissive: 'metalnessFactor = kM; totalEmissiveRadiance += kG;' });
+  patchStandard(new THREE.MeshStandardMaterial(p), `lm-${key}`, { ...WORLD_VARYINGS, fragHead: WF, color: `${WALL_UV}\n vec3 c;\n${color}\n c *= mix(1., .7, uWet * .6); diffuseColor.rgb = c;`, rough: 'roughnessFactor = kR;', emissive: 'metalnessFactor = kM; totalEmissiveRadiance += kG;', photo: photoOf(key) });
 
 const curtain = (tint: string, mull: string, floorH: number, bay: number) => `
   float bi = floor(wu / ${bay.toFixed(2)}), fi = floor(wv / ${floorH.toFixed(2)}), fu = fract(wu / ${bay.toFixed(2)}) * ${bay.toFixed(2)}, fv = fract(wv / ${floorH.toFixed(2)}) * ${floorH.toFixed(2)};

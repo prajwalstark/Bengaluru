@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PHOTO, PHOTO_GLSL } from './photo';
 import { shopSheet } from './shopSheet';
 
 /** Uniforms every city material shares; lighting and weather write to these once per frame. */
@@ -52,23 +53,35 @@ float fbm(vec2 p){ return vn(p) * .5 + vn(p * 2.03 + 17.) * .3 + vn(p * 4.1 + 43
 vec3 satAt(vec2 xz){ return texture2D(uSat, vec2((xz.x - uSatRect.x) * uSatRect.z, 1. - (xz.y - uSatRect.y) * uSatRect.w)).rgb; }
 `;
 
-type Patch = { vertexHead: string; vertexMain: string; fragHead: string; color: string; rough?: string; normal?: string; emissive?: string };
+type Patch = { vertexHead: string; vertexMain: string; fragHead: string; color: string; rough?: string; normal?: string; emissive?: string; /** photo detail over the finished colour, only in the app: the Blender film does not read it */ photo?: string };
 /** opposite normals can cancel out on a sliver triangle; normalising zero gives NaN, which bloom would spread over the whole picture */
 const SAFE_NORMAL = 'if (!(dot(normal, normal) > .25)) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);';
 // the same protection for every stock material, whatever the cause
 THREE.ShaderChunk.opaque_fragment = 'if (!(dot(abs(outgoingLight), vec3(1.)) < 1e5)) outgoingLight = vec3(0.);\n' + THREE.ShaderChunk.opaque_fragment;
+// Haze: thinner for things that rise above it, and glowing towards the sun. Lit materials know the sun already, the rest keep the plain colour.
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogV; varying float vFogUp;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogV = mvPosition.xyz; vFogUp = dot(mvPosition.xyz, viewMatrix[1].xyz);\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV; varying float vFogUp;');
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  float fogK = clamp(vFogUp / 260., -.5, 4.), fogThin = abs(fogK) < .02 ? 1. : (1. - exp(-fogK)) / fogK, fogPath = length(vFogV) * fogThin;
+  float fogFactor = 1. - exp(-fogDensity * fogDensity * fogPath * fogPath); vec3 fogTint = fogColor;
+  #if defined(STANDARD) && NUM_DIR_LIGHTS > 0
+    float fogSun = max(dot(normalize(vFogV), directionalLights[0].direction), 0.); fogTint += directionalLights[0].color * (.05 * fogSun * fogSun + .10 * pow(fogSun, 10.));
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, fogFactor);
+#endif`;
 /** Inject surface code into the stock PBR material so shadows, fog and image-based light keep working. */
 export function patchStandard(mat: THREE.MeshStandardMaterial, key: string, p: Patch, extra: Record<string, THREE.IUniform> = {}) {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, extra);
+    Object.assign(s.uniforms, U, p.photo ? PHOTO : null, extra);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${p.vertexHead}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${p.vertexMain}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${p.fragHead}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${p.color}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough ?? ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SAFE_NORMAL}\n${p.normal ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${p.photo ? PHOTO_GLSL : ''}\n${p.fragHead}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${p.color}\n${p.photo ? `{ ${p.photo} }` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough ?? ''}\n${p.photo ? 'roughnessFactor = clamp(roughnessFactor + phR, .04, 1.);' : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SAFE_NORMAL}\n${p.photo ? 'normal = normalize(normal + (viewMatrix * vec4(phW, 0.)).xyz);' : ''}\n${p.normal ?? ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${p.emissive ?? ''}`);
   };
   mat.customProgramCacheKey = () => key;
@@ -127,6 +140,24 @@ export const groundMaterial = patchStandard(
       gPuddle = m == 5. ? 1. : max(pud, wet * ((m == 1. || m == 2. || m == 8.) ? .38 : 0.));
       c = mix(c, sat * .9, uDrape); gPuddle *= 1. - uDrape;
       diffuseColor.rgb = c;`,
+    photo: /* glsl */ `
+      float near = (1. - smoothstep(60., 170., dist)) * (1. - uDrape), dry = 1. - .7 * gPuddle; const vec3 X = vec3(1., 0., 0.), Z = vec3(0., 0., 1.);
+      if (near > .01 && m != 5.) {
+        float grain = near * (1. - smoothstep(12., 38., dist)); vec3 q = vec3(1.); vec2 side = vec2(P.x + P.y, vW.y);
+        if (m == 1.) q = photo(P / 4.3, 0., near, .5 * dry, X, Z) * photo(P / 1.1, 1., grain * .8, .55 * dry, X, Z);
+        else if (m == 2. || m == 8.) {
+          // some streets have cement tiles, others the interlocking blocks the city lays now
+          float blocks = m == 2. ? smoothstep(.50, .52, vn(floor(P / 46.) * 5.3 + 11.)) : 0.;
+          q = photo(P / 2.3, 2., near * .75 * (1. - blocks), .55 * dry, X, Z);
+          if (blocks > .01) { vec3 b = vec3(.30, .235, .20) * (.8 + .35 * n1) * mix(1., .55, uWet); diffuseColor.rgb = mix(diffuseColor.rgb, b, blocks * uPhoto * near); q *= photo(P / 1.9, 3., blocks * near, .9 * dry, X, Z); }
+        }
+        else if (m == 3. || m == 4.) q = photo(P / 1.7, 5., near, .8, X, Z);
+        else if (m == 7.) q = photo(P / .8, 1., near, 1., X, Z);
+        else if (m == 10. || m == 12.) q = photo(side / 2.1, 8., near, .5, vec3(.7, 0., .7), vec3(0., 1., 0.));
+        else if (m == 11.) q = photo(side / 1.6, 2., near * .6, .4, vec3(.7, 0., .7), vec3(0., 1., 0.));
+        else q = photo(P / 1.5, 4., near * .6, .55 * dry, X, Z) * photo(P / 2.6, 2., near * .35, .3 * dry, X, Z);
+        diffuseColor.rgb *= q;
+      }`,
     rough: 'roughnessFactor = gRough;',
     normal: /* glsl */ `
       if (gPuddle > .01 && dist < 160.) {
@@ -295,6 +326,22 @@ export const buildingMaterial = (uid: number) =>
       }
       if (abs(uPick.x - uUid) < .5 && abs(vInfo.x - uPick.y) < .5) { float p = .5 + .5 * sin(uTime * 3.); bGlow += vec3(.95, .55, .12) * (.10 + .10 * p); c = mix(c, vec3(.95, .62, .22), .35); }
       diffuseColor.rgb = c;`,
+      photo: /* glsl */ `
+      float near = 1. - smoothstep(50., 150., dist), rock = smoothstep(.5, .8, bRough / mix(1., .6, uWet)) * (1. - uDrape * step(.5, abs(vWN.y)));
+      if (near > .01 && rock > .01) {
+        if (abs(vWN.y) > .5) diffuseColor.rgb *= photo(vW.xz / 2.6, 2., near * rock * .8, .5, vec3(1., 0., 0.), vec3(0., 0., 1.));
+        else {
+          vec3 T = normalize(vec3(vWN.z, 0., -vWN.x) + 1e-5), B = vec3(0., 1., 0.); vec2 p = vec2(dot(vW, T), vW.y);
+          // unplastered brick on some side walls, peeling paint low down and in damp patches, stained plaster everywhere else
+          float bare = type < 2.5 && street < .5 ? step(h11(seed * 8.7 + L * .13), .2) * step(H, 16.) : 0.;
+          float peel = (1. - bare) * step(.66, h11(seed * 4.9)) * smoothstep(.70, .76, vn(p * .42 + seed) + .5 * (vn(p * 1.9 + 7.) - .5) + .22 * (vn(p * 7.3) - .5) + .12 * smoothstep(2.2, 0., v)) * step(H, 22.);
+          if (bare > .5) { vec3 b = vec3(.36, .17, .11) * (.78 + .35 * g1) * mix(1., .72, uWet); diffuseColor.rgb = mix(diffuseColor.rgb, b, rock * near * uPhoto); diffuseColor.rgb *= photo(p / 1.5, 9., near * rock, .9, T, B); }
+          else {
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .335, .30) * mix(1., .72, uWet), peel * rock * near * uPhoto * .45);
+            diffuseColor.rgb *= photo(p / 3.1 + seed * .37, 6., near * rock, .5, T, B) * photo(p / 1.5 + seed * .11, 7., near * rock * peel * .9, .9, T, B);
+          }
+        }
+      }`,
       rough: 'roughnessFactor = bRough;',
       emissive: 'totalEmissiveRadiance += bGlow * 1.6; metalnessFactor = bMetal;',
     },
