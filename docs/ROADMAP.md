@@ -68,10 +68,13 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] People sculpted as solid bodies: faces with eyes that blink, lips, beards and bindis, fingers, soft light on skin, folds and prints in the cloth, sarees and dupattas laid over the body
 - [x] Vehicles rebuilt: lacquered paint that mirrors sky and street, wheels in real openings, lamps, grilles and number plates. Close by (12 m on Low, 26 on Medium, 45 on High) you look through clear glass at seats, dashboard and the people inside; buses have rows of passengers and are lit at night
 - [x] Riders, drivers and passengers are the same figures as on the pavement, seated. The driver sits on the right, and bus doors are now on the kerb side
-- [ ] Closer models of Orion Mall, World Trade Center, ISKCON and GT World Mall
-- [ ] The new surfaces, trees, people and vehicles in the Blender render, which keeps the earlier ones
+- [x] Orion Mall, World Trade Center, ISKCON and GT World Mall remodelled inside and out. The temple stairs lead up to the shrine door, and both malls have floors of shops you can walk through
+- [x] Streets: power poles with sagging wires, upper-floor boards, hoardings, drain pipes, and on the roofs dishes, pipes, washing lines, sheds and phone masts. Low leaves these out
+- [ ] The new surfaces, trees, people, vehicles and landmarks in the Blender render, which keeps the earlier ones
 
 ## Not verified yet
+- Speed of the new landmarks, wires and roof clutter on real graphics chips. Drawn in turn with the version before on the software renderer: High 8 to 10% slower, Medium about 6%, Low the same.
+- The road side of Orion Mall, which was not in the footage used for reference.
 - Speed of the new people and vehicles on real graphics chips. Drawn in turn with the version before on the software renderer: High 2% slower, Medium 2 to 3% faster, Low 6% slower.
 - Speed of the new trees on real graphics chips. Drawn in turn with the version before on the software renderer, High and Medium take the same time; Low takes 6% longer in an open street and up to 28% longer under trees.
 - Frame rate with the new streets, people and vehicles. The version before it ran smoothly on a MacBook Air. Development runs on a software renderer, so the quality tiers are tuned by triangle and draw-call counts.

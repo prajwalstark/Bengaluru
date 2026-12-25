@@ -5,6 +5,7 @@ import { cachedFetch, useCacheVersion } from '../performance/AssetCache';
 import { sampleTerrain, type TerrainGrid } from '../world/heightField';
 import { B, M } from '../world/materialsIds';
 import { BuildingMesh, GroundMesh, MarkMesh } from './meshBuilder';
+import { type House, roofExtras } from './roofExtras';
 
 export interface WorkerInit { type: 'init'; terrain: TerrainGrid; roads: RoadLite; version: string; chunk: number; landmarkModels: boolean }
 export interface RoadLite {
@@ -53,9 +54,11 @@ function inRing(px: number, pz: number, p: Float32Array, a: number, b: number) {
 
 type Arrays = Record<string, TwinArray>;
 
+/** small mapped outlines that are part of a hand-built landmark: the shrines and porch of the ISKCON terrace, the pergolas and the wing on the square at Orion Mall (x0, x1, z0, z1) */
+const MODELLED = [[874, 885, -2024, -1972], [855, 886, -2058, -2045], [1350, 1384, -2162, -2092]];
 /** Mapped footprints extruded to their sourced height. `detail` adds procedural architecture on top. */
 function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
-  const g = new BuildingMesh();
+  const g = new BuildingMesh(), extra = new BuildingMesh(), later: [number, number, number, House, number[], number][] = [], clamp3 = (t: number) => Math.min(2.99, Math.max(0, t * 3));
   const x0 = cx * CH, z0 = cz * CH;
   const n = A.bType.length, P = new Float32Array(A.bPos.length);
   for (let i = 0; i < P.length; i += 2) { P[i] = x0 + A.bPos[i] / 50; P[i + 1] = z0 + A.bPos[i + 1] / 50 }
@@ -68,7 +71,7 @@ function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
     mx /= b - a; mz /= b - a; centre[i * 2] = mx; centre[i * 2 + 1] = mz;
     const floor = (lo + hi) / 2 + 0.2, h = A.bH[i] / 10, type = A.bType[i], lift = A.bBase[i] / 10;
     base[i] = floor;
-    if (skipLandmarks && A.bLm[i]) continue; // hand-built model replaces this footprint
+    if (skipLandmarks && (A.bLm[i] || MODELLED.some((m) => mx > m[0] && mx < m[1] && mz > m[2] && mz < m[3]))) continue; // hand-built model replaces this footprint
     const top = floor + h, bot = lift > 0 ? floor + lift : lo - 0.3;
     const rnd = rand(Math.round(mx * 53) ^ Math.round(mz * 97));
     g.type = type; g.seed = Math.floor(rnd() * 256); g.bld = i; g.hdm = Math.round(h * 10);
@@ -103,9 +106,14 @@ function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
     }
     if (type === B.Temple) temple(g, P, a, b, mx, mz, top, h, detail);
     else if (type === B.Mosque) { g.type = B.TankWhite; g.dome(mx, mz, Math.min(4, Math.sqrt(area(P, a, b)) * 0.25), top, 1.1) }
-    if (detail) details(g, P, a, b, A.bWall as Uint8Array, type, floor, h, roofY, rnd, !!A.bMain[i], gap);
+    const taken: number[] = []; // spots on the roof that are already in use: x, z, radius
+    if (detail) details(g, P, a, b, A.bWall as Uint8Array, type, floor, h, roofY, rnd, !!A.bMain[i], gap, taken);
+    if (detail) later.push([Math.floor(clamp3((mx - x0) / CH)) * 3 + Math.floor(clamp3((mz - z0) / CH)), i, g.seed, { P, a, b, wall: A.bWall as Uint8Array, type, floor, h, roofY, main: !!A.bMain[i], area: area(P, a, b) }, taken, Math.round(mx * 71) ^ Math.round(mz * 131)]);
   }
-  return { mesh: g.done(), base, centre };
+  // the clutter is sorted into nine cells, so that only what is close has to be drawn
+  const cells: number[] = []; later.sort((a, b) => a[0] - b[0]);
+  for (let c = 0, k = 0; c < 9; c++) { const from = extra.ix.n; for (; k < later.length && later[k][0] === c; k++) { const [, i, seed, house, taken, r] = later[k]; extra.seed = seed; extra.bld = i; extra.hdm = Math.round(house.h * 10); roofExtras(extra, house, taken, rand(r), inRing) } if (extra.ix.n > from) cells.push(from, extra.ix.n - from) }
+  return { mesh: g.done(), extra: { ...extra.done(), cells }, base, centre };
 }
 
 function area(P: Float32Array, a: number, b: number) {
@@ -224,7 +232,7 @@ function shopfront(g: BuildingMesh, ax: number, az: number, ux: number, uz: numb
 }
 
 /** Procedural (not surveyed) architecture: balconies, sunshades, stair heads, tanks, solar heaters. */
-function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: Uint8Array, type: number, floor: number, h: number, roofY: number, rnd: () => number, main: boolean, gap: (x: number, z: number) => number) {
+function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: Uint8Array, type: number, floor: number, h: number, roofY: number, rnd: () => number, main: boolean, gap: (x: number, z: number) => number, taken: number[]) {
   const seed = g.seed, storeys = Math.max(1, Math.floor(h / 3.15 + 0.5)), fhs = h / storeys, shops = main && type >= 1, home = type === B.House || type === B.Apartment, floors = Math.max(1, Math.round(h / 3.1)), fh = h / floors;
   if ((home || type === B.Commercial || type === B.Education) && h > 5) {
     for (let k = a; k < b; k++) {
@@ -240,7 +248,7 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
       const flats = type === B.Commercial && h < 14 && floors > 1 && seed % 5 < 3 && L < 30;
       const side = rnd() > 0.5, bal = (home || flats) && L > 5, w = Math.min(L * 0.55, 6);
       for (let f = 1; f < Math.min(floors, 24); f++) {
-        const y = floor + f * fh;
+        const y = floor + f * fh, clear = f > 1 || !(shops && wall[k] & 2); // no ledge across the shop boards
         if (bal && (type === B.Apartment || flats || seed % 5 !== 0)) {
           const s0 = side ? 0.3 : L - w - 0.3, d = 1.05;
           slab(s0, s0 + w, d, y - 0.14, y, B.Trim);
@@ -248,8 +256,8 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
           const rail = (p: number, o: number, hu: number, along: boolean) => g.box(ax + ux * p + nx * o, az + uz * p + nz * o, along ? ux : nx, along ? uz : nz, hu, 0.05, y, y + 0.95, floor);
           rail(s0 + w / 2, d - 0.05, w / 2, true); rail(s0 + 0.05, d / 2, d / 2, false); rail(s0 + w - 0.05, d / 2, d / 2, false);
           const r0 = side ? s0 + w + 0.2 : 0.3, r1 = side ? L - 0.3 : s0 - 0.2;
-          if (r1 - r0 > 1) slab(r0, r1, 0.45, y - 0.75, y - 0.67, B.Trim);
-        } else if (floors < 9) slab(0.3, L - 0.3, 0.45, y - 0.75, y - 0.67, B.Trim);
+          if (clear && r1 - r0 > 1) slab(r0, r1, 0.45, y - 0.75, y - 0.67, B.Trim);
+        } else if (clear && floors < 9) slab(0.3, L - 0.3, 0.45, y - 0.75, y - 0.67, B.Trim);
       }
       // outdoor units of air conditioners, and signs of offices, clinics and tuition centres on the upper floors
       for (let f = 1; f < Math.min(floors, 6); f++) if (rnd() < (home ? 0.18 : 0.5)) { const s = 0.8 + rnd() * (L - 1.6), y = floor + f * fh + 0.12; slab(s - 0.42, s + 0.42, 0.34, y, y + 0.58, B.TankWhite); slab(s - 0.27, s + 0.17, 0.36, y + 0.07, y + 0.5, B.Railing) }
@@ -275,11 +283,11 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
     return null;
   };
   const head = ar > 42 && seed % 4 ? spot(1.9) : null;
-  if (head) { g.type = B.Trim; g.box(head[0], head[1], ux, uz, 1.7, 1.3, roofY, roofY + 2.5, roofY); g.box(head[0], head[1], ux, uz, 1.95, 1.55, roofY + 2.5, roofY + 2.62, roofY, true) }
+  if (head) { taken.push(head[0], head[1], 2.3); g.type = B.Trim; g.box(head[0], head[1], ux, uz, 1.7, 1.3, roofY, roofY + 2.5, roofY); g.box(head[0], head[1], ux, uz, 1.95, 1.55, roofY + 2.5, roofY + 2.62, roofY, true) }
   const tanks = Math.min(6, 1 + Math.floor(ar / 160));
   for (let t = 0; t < tanks; t++) {
     const p = head && t === 0 ? head : spot(0.8);
-    if (!p) continue;
+    if (!p) continue; if (p !== head) taken.push(p[0], p[1], 0.8);
     const y = head && t === 0 ? roofY + 2.62 : roofY + 0.5, r = 0.55 + rnd() * 0.25;
     if (y < roofY + 1) { g.type = B.Trim; g.box(p[0], p[1], ux, uz, r * 0.8, r * 0.8, roofY, y, roofY) }
     g.type = rnd() < 0.72 ? B.TankBlack : B.TankWhite;
@@ -288,12 +296,63 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
   if (home && seed % 7 === 0) {
     const p = spot(1.3);
     if (p) {
-      g.type = B.Solar; const k = g.count, y = roofY + 0.3; // collectors face south (+z)
+      taken.push(p[0], p[1], 1.3); g.type = B.Solar; const k = g.count, y = roofY + 0.3; // collectors face south (+z)
       g.v(p[0] - 1, y, p[1] + 0.8, 0, 0.8, 0.6); g.v(p[0] + 1, y, p[1] + 0.8, 0, 0.8, 0.6); g.v(p[0] + 1, y + 1.1, p[1] - 0.6, 0, 0.8, 0.6); g.v(p[0] - 1, y + 1.1, p[1] - 0.6, 0, 0.8, 0.6);
       g.tri(k, k + 1, k + 2); g.tri(k, k + 2, k + 3);
       g.type = B.TankWhite; g.box(p[0], p[1] - 0.75, 1, 0, 1, 0.22, y + 0.9, y + 1.35);
     }
   }
+}
+
+/** one electricity pole: place, sideways direction of its crossarm, high-tension or not */
+interface Pole { x: number; z: number; nx: number; nz: number; ht: boolean; tr: boolean }
+const poleCache = new Map<number, Pole[]>();
+/** Overhead lines are not in the map data, so they follow a rule: one side of ordinary streets, a pole every thirty metres or so. Every block works this out alike. */
+function polesOn(e: number): Pole[] {
+  const known = poleCache.get(e); if (known) return known; const out: Pole[] = []; poleCache.set(e, out);
+  const c = R.eCls[e]; if (c < 2 || c > 7 || c === 6 || R.eFlags[e] & (16 | 64)) return out; const f = frame(e), len = f.cum[f.n - 1]; if (len < 16) return out;
+  const a = nodeDeg[R.eA[e]] > 2 ? nodeHalf[R.eA[e]] + 3.5 : 3, b = len - (nodeDeg[R.eB[e]] > 2 ? nodeHalf[R.eB[e]] + 3.5 : 3); if (b - a < 6) return out;
+  const n = Math.max(1, Math.round((b - a) / 31)), dx = f.X(f.n - 1) - f.X(0), dz = f.Z(f.n - 1) - f.Z(0), side = Math.abs(dz) > Math.abs(dx) * 0.6 ? (-dz > 0 ? 1 : -1) : dx > 0 ? 1 : -1, off = R.eWidth[e] / 20 + 0.42, ht = c < 4;
+  for (let i = 0, k = 0; i <= n; i++) {
+    const s = a + ((b - a) * i) / n; while (k < f.n - 2 && f.cum[k + 1] < s) k++; const t = (s - f.cum[k]) / (f.cum[k + 1] - f.cum[k] || 1), ddx = f.X(k + 1) - f.X(k), ddz = f.Z(k + 1) - f.Z(k), l = Math.hypot(ddx, ddz) || 1, nx = (-ddz / l) * side, nz = (ddx / l) * side, x = f.X(k) + ddx * t + nx * off, z = f.Z(k) + ddz * t + nz * off;
+    // never in another carriageway
+    let ok = true; const I = Math.floor(x / CH), J = Math.floor(z / CH);
+    for (let p = -1; p <= 1 && ok; p++) for (let q = -1; q <= 1 && ok; q++) for (const o of byChunk.get(`${I + p}_${J + q}`) ?? []) { if (o === e || isFoot(R.eCls[o])) continue; const w = R.eWidth[o] / 20 + 0.25; for (let m = R.eStart[o]; m < R.eStart[o + 1] - 1; m++) { const ax = R.pPos[m * 2], az = R.pPos[m * 2 + 1], ux = R.pPos[m * 2 + 2] - ax, uz = R.pPos[m * 2 + 3] - az, L = ux * ux + uz * uz, v = L ? Math.min(1, Math.max(0, ((x - ax) * ux + (z - az) * uz) / L)) : 0; if ((x - ax - ux * v) ** 2 + (z - az - uz * v) ** 2 < w * w) { ok = false; break } } if (!ok) break }
+    if (ok) out.push({ x, z, nx, nz, ht, tr: ht && (e * 7 + i) % 8 === 3 });
+  }
+  return out;
+}
+const owned = (x: number, z: number, cx: number, cz: number) => Math.floor(x / CH) === cx && Math.floor(z / CH) === cz;
+function near(cx: number, cz: number) { const out: number[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(byChunk.get(`${cx + i}_${cz + j}`) ?? [])); return out }
+
+/** Poles as x, y, z, yaw, kind, and wires as two ends, sag and thickness. */
+function wires(A: Arrays, cx: number, cz: number) {
+  const poles: number[] = [], W: number[] = [], rnd = rand(cx * 9176 + cz * 131071 + 7), mine: Pole[] = [], ends = new Map<number, Pole[]>(), put = (n: number, p?: Pole) => { if (p) (ends.get(n) ?? ends.set(n, []).get(n)!).push(p) };
+  const span = (a: Pole, b: Pole) => {
+    const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < 4 || d > 46) return; const ya = H(a.x, a.z), yb = H(b.x, b.z), g = a.nx * b.nx + a.nz * b.nz < 0 ? -1 : 1, sag = (d * d) / 2600;
+    const run = (o: number, ha: number, hb: number, s: number, w: number) => W.push(a.x + a.nx * o, ya + ha, a.z + a.nz * o, b.x + b.nx * o * g, yb + hb, b.z + b.nz * o * g, s, w);
+    if (a.ht && b.ht) { for (const o of [-0.75, 0.75]) run(o, 9.32, 9.32, sag, 0.014); run(0, 9.72, 9.72, sag, 0.014) }
+    for (const o of [-0.6, -0.22, 0.22, 0.6]) run(o, 7.62, 7.62, sag * (1.05 + rnd() * 0.35), 0.012);
+    // telephone, television and internet cables, slung lower and looser every year
+    const m = 1 + Math.floor(rnd() * 3); for (let i = 0; i < m; i++) run((rnd() - 0.5) * 0.24, 6.1 - i * 0.28, 6.1 - i * 0.28, sag * (1.6 + rnd() * 1.6), 0.02 + rnd() * 0.022);
+  };
+  for (const e of near(cx, cz)) {
+    const P = polesOn(e); if (!P.length) continue; put(R.eA[e], P[0]); if (P.length > 1) put(R.eB[e], P[P.length - 1]);
+    P.forEach((p, i) => { if (!owned(p.x, p.z, cx, cz)) return; mine.push(p); poles.push(p.x, H(p.x, p.z), p.z, Math.atan2(p.nx, p.nz), p.tr ? 2 : p.ht ? 1 : 0); if (P[i + 1]) span(p, P[i + 1]) });
+  }
+  for (const [n, l] of ends) if (l.length > 1 && owned(R.nPos[n * 2], R.nPos[n * 2 + 1], cx, cz)) for (let i = 0; i + 1 < l.length; i++) span(l[i], l[i + 1]);
+  // service lines to the nearest houses
+  const x0 = cx * CH, z0 = cz * CH, B4: number[] = []; for (let i = 0; i < A.bType.length; i++) { const a = A.bRingV[A.bRing[i]], b = A.bRingV[A.bRing[i] + 1]; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let k = a; k < b; k++) { const x = x0 + A.bPos[k * 2] / 50, z = z0 + A.bPos[k * 2 + 1] / 50; u0 = Math.min(u0, x); u1 = Math.max(u1, x); v0 = Math.min(v0, z); v1 = Math.max(v1, z) } B4.push(u0, u1, v0, v1) }
+  for (const p of mine) {
+    const hit: [number, number, number, number][] = [];
+    for (let i = 0; i < A.bType.length; i++) {
+      if (A.bType[i] === B.Roof || A.bH[i] < 30 || A.bLm[i]) continue; const q = i * 4; if (p.x < B4[q] - 15 || p.x > B4[q + 1] + 15 || p.z < B4[q + 2] - 15 || p.z > B4[q + 3] + 15) continue;
+      const a = A.bRingV[A.bRing[i]], b = A.bRingV[A.bRing[i] + 1]; let best = 15, X = 0, Z = 0; for (let k = a; k < b; k++) { const m = k + 1 === b ? a : k + 1, ax = x0 + A.bPos[k * 2] / 50, az = z0 + A.bPos[k * 2 + 1] / 50, dx = x0 + A.bPos[m * 2] / 50 - ax, dz = z0 + A.bPos[m * 2 + 1] / 50 - az, l = dx * dx + dz * dz || 1, t = Math.min(0.92, Math.max(0.08, ((p.x - ax) * dx + (p.z - az) * dz) / l)), d = Math.hypot(ax + dx * t - p.x, az + dz * t - p.z); if (d < best) { best = d; X = ax + dx * t; Z = az + dz * t } }
+      if (best < 15 && best > 0.8) hit.push([best, X, Z, A.bH[i] / 10]);
+    }
+    hit.sort((a, b) => a[0] - b[0]); const y = H(p.x, p.z); for (const [d, X, Z, h] of hit.slice(0, 2 + Math.floor(rnd() * 4))) { const o = (rnd() - 0.5) * 0.5; W.push(p.x + p.nx * o, y + 7.4 - rnd() * 1.2, p.z + p.nz * o, X, H(X, Z) + Math.min(h - 0.2, 4.6 + rnd() * 2), Z, d * (0.03 + rnd() * 0.05), 0.011) }
+  }
+  return { poles: new Float32Array(poles), lines: new Float32Array(W) };
 }
 
 /** kinds of loose things on the pavement: half length along the kerb, half depth away from it */
@@ -321,6 +380,7 @@ function props(A: Arrays, cx: number, cz: number) {
   const posts = new Map<number, number[]>(), T = A.tPos, Q = A.lamp; let taken: number[] = [];
   const post = (x: number, z: number, r: number) => { taken.push(x, z, r); for (let m = -1; m <= 1; m++) for (let n = -1; n <= 1; n++) put(posts, key(Math.floor(x / C) + m, Math.floor(z / C) + n), taken.length - 3) };
   for (let i = 0; i < T.length; i += 2) post(T[i] / 50, T[i + 1] / 50, 0.45); for (let i = 0; i < Q.length; i += 5) post(Q[i], Q[i + 1], 0.3);
+  for (const e of near(cx, cz)) for (const p of polesOn(e)) if (owned(p.x, p.z, cx, cz)) post(p.x - x0, p.z - z0, 0.35);
   const free = (x: number, z: number, r: number) => (posts.get(key(Math.floor(x / C), Math.floor(z / C))) ?? []).every((k) => Math.hypot(taken[k] - x, taken[k + 1] - z) > taken[k + 2] + r);
   /** true when the whole rectangle is on open ground */
   const fits = (x: number, z: number, ux: number, uz: number, a: number, d: number) => {
@@ -481,7 +541,7 @@ self.onmessage = async (ev: MessageEvent<WorkerInit | WorkerJob>) => {
         ...ground(A, m.cx, m.cz, `${m.cx}_${m.cz}`), buildings: b.mesh, trees: { pos: c('tPos'), h: c('tH'), kind: c('tKind') }, lamps: c('lamp'), props: props(A, m.cx, m.cz),
         meta: { base: b.base, centre: b.centre, type: c('bType'), h: c('bH'), hs: c('bHs'), lev: c('bLev'), src: c('bSrc'), osm: c('bOsm'), name: c('bName'), lm: c('bLm'), ring: c('bRing'), ringV: c('bRingV'), pos: c('bPos') },
       };
-    } else result = { buildings: buildings(A, m.cx, m.cz, true).mesh, kerbs: kerbs(A, m.cx, m.cz) };
+    } else { const b = buildings(A, m.cx, m.cz, true); result = { buildings: b.mesh, extra: b.extra, kerbs: kerbs(A, m.cx, m.cz), wires: wires(A, m.cx, m.cz) } }
     const tr = new Set<ArrayBuffer>(); collect(result, tr);
     self.postMessage({ id: m.id, result }, [...tr]);
   } catch (e) {
@@ -494,4 +554,4 @@ export type ChunkResult = {
   trees: { pos: Int16Array; h: Uint8Array; kind: Uint8Array }; lamps: Float32Array; props: Float32Array;
   meta: { base: Float32Array; centre: Float32Array; type: Uint8Array; h: Uint16Array; hs: Uint8Array; lev: Uint8Array; src: Uint8Array; osm: Float64Array; name: Uint32Array; lm: Uint8Array; ring: Uint32Array; ringV: Uint32Array; pos: Int16Array };
 };
-export type DetailResult = { buildings: import('./meshBuilder').BuiltMesh; kerbs: import('./meshBuilder').BuiltMesh };
+export type DetailResult = { buildings: import('./meshBuilder').BuiltMesh; extra: import('./meshBuilder').BuiltMesh & { cells: number[] }; wires: { poles: Float32Array; lines: Float32Array }; kerbs: import('./meshBuilder').BuiltMesh };

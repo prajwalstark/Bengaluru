@@ -22,7 +22,8 @@
 | Signals and crossings | OSM nodes | Real positions, timing generated |
 | Street lamps | Spaced along roads | Generated |
 | People and vehicles | Modelled in code, moved along the mapped roads and pavements | Generated |
-| World Trade Center details | Openings, helipad and sign placed by eye from drone footage of the building | Footprint and height real, details approximate |
+| Orion Mall, World Trade Center, ISKCON and GT World Mall | Mapped footprints; fronts, towers, ornament and interiors modelled by eye from public drone and street footage | Footprints real, heights and details approximate. Interior layouts and shop names invented; the road side of Orion was not checked against pictures |
+| Power poles, wires, upper-floor signs, hoardings and roof items | Placed by rule along roads and on roofs | Generated, not surveyed |
 | Pickups, kitchens and drops in the jobs | Mapped places; the road stop is the nearest point a vehicle can reach | Places real, orders and passengers invented |
 | Auto fare in the jobs | Bengaluru meter since 1 August 2025: ₹36 for the first 2 km, then ₹18 a km | Real rate; tips and delivery pay invented |
 

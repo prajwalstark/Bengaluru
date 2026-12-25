@@ -12,6 +12,7 @@ import { agentLayer } from '../world/Agents';
 import { clock, engine, stepSystems } from '../world/engine';
 import { environment } from '../world/Environment';
 import { landmarkGroup } from '../world/Landmarks';
+import { filmLandmarks } from './filmLandmarks';
 import { U } from '../world/materials';
 import { lens } from '../world/render';
 import { furniture } from '../world/StreetFurniture';
@@ -86,7 +87,8 @@ export async function exportScene(film: Film, i: number, put: Put, o: { fps?: nu
   engine.scene.traverse((q) => { const m = q as THREE.Mesh, k = (m.material as THREE.Material)?.userData?.patch?.key; if (!m.isMesh || !k) return; if (k === 'terrain') { S.add('terrain/position', m.geometry.attributes.position.array as Float32Array); S.add('terrain/index', m.geometry.index!.array as Uint32Array) } if (['ground', 'building', 'marks', 'terrain'].includes(k)) reg(m.material as THREE.Material) });
   // landmarks, already in world space once their matrix is applied
   const lms: { mat: string; index: boolean; uv: boolean }[] = []; landmarkGroup.updateMatrixWorld(true);
-  landmarkGroup.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh || !m.visible) return; const g = m.geometry.clone().applyMatrix4(m.matrixWorld), k = lms.length; if ((m as THREE.InstancedMesh).isInstancedMesh) throw new Error('instanced landmark part'); lms.push({ mat: reg(m.material as THREE.Material), index: !!g.index, uv: !!g.attributes.uv }); S.add(`lm${k}/position`, new Float32Array(g.attributes.position.array)); S.add(`lm${k}/normal`, new Float32Array(g.attributes.normal.array)); if (g.index) S.add(`lm${k}/index`, Uint32Array.from(g.index.array)); if (g.attributes.uv) S.add(`lm${k}/uv`, new Float32Array(g.attributes.uv.array)) });
+  const old = filmLandmarks(), swap = new Set([...old.map((g) => g.name), 'boats']);
+  for (const top of [...old, ...landmarkGroup.children.filter((g) => !swap.has(g.name))]) top.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh || !m.visible) return; const g = m.geometry.clone().applyMatrix4(m.matrixWorld), k = lms.length; if ((m as THREE.InstancedMesh).isInstancedMesh) throw new Error('instanced landmark part'); lms.push({ mat: reg(m.material as THREE.Material), index: !!g.index, uv: !!g.attributes.uv }); S.add(`lm${k}/position`, new Float32Array(g.attributes.position.array)); S.add(`lm${k}/normal`, new Float32Array(g.attributes.normal.array)); if (g.index) S.add(`lm${k}/index`, Uint32Array.from(g.index.array)); if (g.attributes.uv) S.add(`lm${k}/uv`, new Float32Array(g.attributes.uv.array)) });
   // one model per kind; the copies are listed separately
   const model = (name: string, g: THREE.BufferGeometry, m: THREE.Material, attrs: string[]) => { reg(m); S.add(`${name}/position`, Float32Array.from(g.attributes.position.array)); S.add(`${name}/normal`, Float32Array.from(g.attributes.normal.array)); if (g.index) S.add(`${name}/index`, Uint32Array.from(g.index.array)); for (const a of attrs) S.add(`${name}/${a}`, Float32Array.from(g.attributes[a].array)) };
   const T = filmTrees(); T.near.forEach((g, k) => model(`tree${k}`, g, T.leafy, ['aLeaf', 'uv'])); T.mid.forEach((g, k) => model(`treeM${k}`, g, T.plain, ['aLeaf'])); T.far.forEach((g, k) => model(`treeF${k}`, g, T.plain, ['aLeaf'])); textures.set('leaf', T.leaf.toDataURL('image/png'));

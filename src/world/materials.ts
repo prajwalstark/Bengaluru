@@ -258,6 +258,15 @@ export const buildingMaterial = (uid: number) =>
           vec2 q = L > .01 ? vec2(u, v) : vW.xz; vec2 g = floor(q * 11.); vec3 good = mix(signPaint(floor(seed * .5) + floor(q.x * 1.6)), vec3(.62, .30, .04), .35);
           vec2 f = fract(q * 11.) - .5; float blob = 1. - smoothstep(.12, .3, dot(f, f)); c = L > .01 ? mix(vec3(.24, .16, .09), vec3(.36, .25, .14), step(.22, fract(v * 7.))) * (.8 + .4 * g1) : mix(vec3(.05, .04, .03), good * (.7 + .6 * h21(g + seed)), blob); bRough = .7;
         }
+        else if (type > 31.5 && type < 32.5 && L > .5) {
+          // hoarding: goods above, the name of the shop below, a pale border
+          float id = floor(h11(seed * 7.7) * 31.99), rim = bar(u, .012, .988, .004) * bar(v, .024, .976, .008); vec2 a = vec2(1., .42), b = vec2(1., .58 / .62);
+          c = v < .42 ? signAt(id, vec2(u, v / .42), gx / a, gy / a) : goodsAt(mod(id, 16.), vec2(u, .16 + (v - .42) / .58 * .62), gx / b, gy / b); c = mix(vec3(.55), c, rim); bGlow = c * uNight * step(.3, h11(seed * 3.9)) * .6; bRough = .5;
+        }
+        else if (type > 32.5 && type < 33.5) { c = mix(vec3(.17, .075, .04), vec3(.30, .13, .07), vn(vW.xz * 9. + vW.y * 5.)); bRough = .85; }
+        else if (type > 33.5 && type < 34.5) { float k = h11(seed * 1.7); c = k < .4 ? wallPaint(seed) : signPaint(seed); c *= .75 + .25 * sin(u * 26. + seed) ; c = mix(c, c * .5 + .3, step(.6, h11(seed * 6.1)) * step(.5, fract(v * 6.))); bRough = .95; }
+        else if (type > 34.5 && type < 35.5) { float k = h11(seed * 2.9), w = abs(fract(u * 4.) - .5) * 2.; c = k < .34 ? vec3(.06, .18, .34) : k < .5 ? vec3(.10, .27, .16) : k < .62 ? vec3(.38, .09, .06) : vec3(.36, .385, .40); c = mix(c, vec3(.24, .13, .08), smoothstep(.55, .8, g1) * .7); c *= .78 + .3 * w * (1. - smoothstep(20., 70., dist)); bRough = .5; bMetal = .25; }
+        else if (type > 35.5) { c = mix(vec3(.03, .075, .02), vec3(.09, .17, .045), vn(vW.xz * 14. + vW.y * 11.)); bRough = .9; }
         else { c = vec3(.42, .45, .47) * (.8 + .3 * vn(vW.xz * 8.)); bRough = .45; bMetal = .5; }
       } else if (abs(vWN.y) > .5) {
         float s2 = h11(seed * 2.3), n = fbm(vW.xz * .9 + seed);
