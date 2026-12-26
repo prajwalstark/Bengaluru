@@ -282,12 +282,15 @@ export const parkedFar = () => [...VEH_FAR.slice(0, 4).map((g) => g.clone()), fa
 /** how someone sits: 1 on a scooter, 2 astride a motorcycle, 3 behind the rider, 4 at a steering wheel, 5 as a passenger, 6 and 7 the same in the low seat of a car */
 export interface Sitter { at: V3; pose: number; kind: number; tone: number }
 const fr = (v: number) => v - Math.floor(v), KHAKI = [0.0312, 0.1628, 0.2509, 0.4041, 0.6018, 0.7995].map((v) => { for (let i = 0; i < 400; i++) { const t = Math.round(fr(v + i * 0.00391) * 4096) / 4096, s = fr(t * 91.1); if (s > 0.39 && s < 0.47) return t } return v });
+/** where the hips go on the four seats of each car made in Blender: front passenger, driver, behind the passenger, behind the driver */
+export const SEATS: V3[][] = [];
 /** who is in this vehicle: `all` also fills cars and buses, which only matters where one can see in */
 export function aboard(t: number, hue: number, all: boolean, guest?: boolean): Sitter[] {
   const o: Sitter[] = [], r = (k: number) => fr(hue * (57.7 + k * 31.3) + k * 0.371), put = (at: V3, pose: number, kind: number, k: number, tone = r(k + 20)) => o.push({ at, pose, kind, tone }), any = (k: number) => (r(k) < 0.5 ? 0 : r(k) < 0.72 ? 3 : r(k) < 0.92 ? 1 : 2);
   if (t === 4) put([0, 0.87, -0.3], 1, r(1) < 0.55 ? 0 : 3, 1);
   else if (t === MOTORCYCLE) { put([0, 0.87, -0.2], 2, 0, 1); if (guest ?? r(2) < 0.5) put([0, 0.89, -0.58], 3, r(3) < 0.5 ? 0 : 3, 2) }
   else if (t === 3) { put([0, 0.655, 0.1], 4, 0, 1, KHAKI[Math.floor(r(4) * KHAKI.length)]); if (guest ?? r(2) < 0.6) { put([guest ? 0 : 0.28, 0.69, -0.6], 5, any(3), 2); if (!guest && r(5) < 0.5) put([-0.28, 0.69, -0.6], 5, any(6), 5) } }
+  else if (all && SEATS[t]) { const q = SEATS[t], on = (i: number): V3 => [q[i][0], q[i][1] + 0.02, q[i][2]]; put(on(1), 6, r(1) < 0.75 ? 0 : 3, 1); if (r(2) < 0.45) put(on(0), 7, any(3), 2); if (r(4) < 0.3) put(on(3), 7, any(5), 3) }
   else if (all && t < 3) { const s = SPECS[t], w = s.W / 2, y = (s.floor ?? 0.2) + 0.29, m = (s.wind + s.tail) / 2 - 0.1 + (t === 1 ? 0.05 : 0), zb = max(s.tail + 0.42, m - 0.62); put([-w * 0.43, y, m + 0.28], 6, r(1) < 0.75 ? 0 : 3, 1); if (r(2) < 0.45) put([w * 0.43, y, m + 0.28], 7, any(3), 2); if (r(4) < 0.3) put([w * 0.4, y - 0.02, zb + 0.12], 7, any(5), 3) }
   else if (all && t === 6) put([-0.34, 0.76, 1.06], 4, 0, 1);
   else if (all && t === 5) { put([-0.7, 1.32, 4.72], 4, 0, 1, KHAKI[Math.floor(r(4) * KHAKI.length)]); BUS_SEATS.forEach(([x, y, z], i) => { if (r(i + 6) < 0.62) put([x + (r(i + 40) < 0.5 ? -0.2 : 0.2), y, z], 5, any(i + 70), i + 6) }) }
@@ -300,9 +303,9 @@ const BIKE = [0x101214, 0x7a1414, 0x1f3f73, 0x2b2d30, 0x9ea3a6, 0x5a5f63, 0xd9db
 export const paintOf = (type: number, hue: number) => { const p = type === 5 ? BUS : type === 4 || type === MOTORCYCLE ? BIKE : PAINT; return p[Math.floor(hue * p.length) % p.length] };
 /** iState: brake 0..1, indicator -1/0/1, flash seed, lights on */
 const LOOK = {
-  vertexHead: 'attribute vec4 aCol; attribute vec4 iState; varying vec4 vC; varying vec4 vS; varying vec3 vL;',
-  vertexMain: 'vC = aCol; vS = iState; vL = position;',
-  fragHead: `varying vec4 vC; varying vec4 vS; varying vec3 vL; vec3 vGlow; float vR, vM, vCoat;
+  vertexHead: 'attribute vec4 aCol; attribute float aOcc; attribute vec4 iState; varying float vO; varying vec4 vC; varying vec4 vS; varying vec3 vL;',
+  vertexMain: 'vO = aOcc; vC = aCol; vS = iState; vL = position;',
+  fragHead: `varying float vO; varying vec4 vC; varying vec4 vS; varying vec3 vL; vec3 vGlow; float vR, vM, vCoat;
     /** how much of the open sky a polished panel sees in direction r: below the roofs of the street there are walls and trees instead */
     float street(vec3 r){ float a = atan(r.x, r.z) * 5.5, k = .08 + .34 * vn(vec2(a * .8, 3.)); return mix(.36, 1., smoothstep(-.09, .09, r.y - k)); }`,
   color: `float p = floor(vC.a + .5); vec3 c = p < .5 ? diffuseColor.rgb : vC.rgb; vCoat = p < .5 || p == 10. ? 1. : 0.; vGlow = vec3(0.);
@@ -329,7 +332,8 @@ export const vehicleMaterial = patchStandard(new THREE.MeshStandardMaterial({ ro
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', sun).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #ifdef USE_ENVMAP
       if (vCoat > .01) { float nv = saturate(dot(normal, normalize(vViewPosition))), fr = .045 + .955 * pow(1. - nv, 5.); vec3 rw = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix); reflectedLight.indirectSpecular *= mix(1., street(rw), .8); reflectedLight.indirectSpecular += vCoat * fr * street(rw) * getIBLRadiance(normalize(vViewPosition), normal, .03); }
-      #endif`);
+      #endif
+      { float ao = 1. - vO; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= mix(ao * ao, 1., .15); reflectedLight.directDiffuse *= mix(1., ao, .35); } // soft shade in gaps and corners, worked out in Blender`);
   };
 }
 /** Clear glass, drawn over the cabin: it takes away some light and adds what it reflects. */
