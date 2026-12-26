@@ -5,6 +5,7 @@ import { cachedFetch, useCacheVersion } from '../performance/AssetCache';
 import { sampleTerrain, type TerrainGrid } from '../world/heightField';
 import { B, M } from '../world/materialsIds';
 import { BuildingMesh, GroundMesh, MarkMesh } from './meshBuilder';
+import { FRONT, Fronts, h11, type Wall } from './fronts';
 import { type House, roofExtras } from './roofExtras';
 
 export interface WorkerInit { type: 'init'; terrain: TerrainGrid; roads: RoadLite; version: string; chunk: number; landmarkModels: boolean }
@@ -58,7 +59,7 @@ type Arrays = Record<string, TwinArray>;
 const MODELLED = [[874, 885, -2024, -1972], [855, 886, -2058, -2045], [1350, 1384, -2162, -2092]];
 /** Mapped footprints extruded to their sourced height. `detail` adds procedural architecture on top. */
 function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
-  const g = new BuildingMesh(), extra = new BuildingMesh(), later: [number, number, number, House, number[], number][] = [], clamp3 = (t: number) => Math.min(2.99, Math.max(0, t * 3));
+  const g = new BuildingMesh(), extra = new BuildingMesh(), fronts = new Fronts(), later: [number, number, number, House, number[], number][] = [], clamp3 = (t: number) => Math.min(2.99, Math.max(0, t * 3));
   const x0 = cx * CH, z0 = cz * CH;
   const n = A.bType.length, P = new Float32Array(A.bPos.length);
   for (let i = 0; i < P.length; i += 2) { P[i] = x0 + A.bPos[i] / 50; P[i + 1] = z0 + A.bPos[i + 1] / 50 }
@@ -107,13 +108,13 @@ function buildings(A: Arrays, cx: number, cz: number, detail: boolean) {
     if (type === B.Temple) temple(g, P, a, b, mx, mz, top, h, detail);
     else if (type === B.Mosque) { g.type = B.TankWhite; g.dome(mx, mz, Math.min(4, Math.sqrt(area(P, a, b)) * 0.25), top, 1.1) }
     const taken: number[] = []; // spots on the roof that are already in use: x, z, radius
-    if (detail) details(g, P, a, b, A.bWall as Uint8Array, type, floor, h, roofY, rnd, !!A.bMain[i], gap, taken);
-    if (detail) later.push([Math.floor(clamp3((mx - x0) / CH)) * 3 + Math.floor(clamp3((mz - z0) / CH)), i, g.seed, { P, a, b, wall: A.bWall as Uint8Array, type, floor, h, roofY, main: !!A.bMain[i], area: area(P, a, b) }, taken, Math.round(mx * 71) ^ Math.round(mz * 131)]);
+    if (detail) details(g, P, a, b, A.bWall as Uint8Array, type, floor, h, roofY, rnd, !!A.bMain[i], gap, taken, fronts);
+    if (detail) later.push([Math.floor(clamp3((mx - x0) / CH)) * 3 + Math.floor(clamp3((mz - z0) / CH)), i, g.seed, { P, a, b, wall: A.bWall as Uint8Array, type, floor, h, roofY, main: !!A.bMain[i], area: area(P, a, b), units: fronts.units.splice(0) }, taken, Math.round(mx * 71) ^ Math.round(mz * 131)]);
   }
   // the clutter is sorted into nine cells, so that only what is close has to be drawn
   const cells: number[] = []; later.sort((a, b) => a[0] - b[0]);
   for (let c = 0, k = 0; c < 9; c++) { const from = extra.ix.n; for (; k < later.length && later[k][0] === c; k++) { const [, i, seed, house, taken, r] = later[k]; extra.seed = seed; extra.bld = i; extra.hdm = Math.round(house.h * 10); roofExtras(extra, house, taken, rand(r), inRing) } if (extra.ix.n > from) cells.push(from, extra.ix.n - from) }
-  return { mesh: g.done(), extra: { ...extra.done(), cells }, base, centre };
+  return { mesh: g.done(), extra: { ...extra.done(), cells }, fronts: new Float32Array(fronts.out), units: fronts.boxes.done(), base, centre };
 }
 
 function area(P: Float32Array, a: number, b: number) {
@@ -202,7 +203,7 @@ function kerbGap(cx: number, cz: number) {
 }
 
 /** Raised parts of one row of shops; the shader divides the wall into the same bays, so boards, awnings and goods line up with the openings. */
-function shopfront(g: BuildingMesh, ax: number, az: number, ux: number, uz: number, nx: number, nz: number, L: number, floor: number, fh: number, floors: number, type: number, rnd: () => number, gap: (x: number, z: number) => number) {
+function shopfront(g: BuildingMesh, ax: number, az: number, ux: number, uz: number, nx: number, nz: number, L: number, floor: number, fh: number, floors: number, type: number, rnd: () => number, gap: (x: number, z: number) => number, F: Fronts, W: Wall) {
   const bays = Math.max(1, Math.floor(L / 3.6)), sw = L / bays, y1 = floor + Math.min(3.7, fh), y0 = y1 - 0.95, P = (s: number, d: number): [number, number] => [ax + ux * s + nx * d, az + uz * s + nz * d];
   const block = (s0: number, s1: number, d0: number, d1: number, a: number, b: number, t: number, bottom = false) => { g.type = t; const p = P((s0 + s1) / 2, (d0 + d1) / 2); g.box(p[0], p[1], ux, uz, (s1 - s0) / 2, (d1 - d0) / 2, a, b, a, bottom) };
   if (fh > 2.7) {
@@ -220,6 +221,11 @@ function shopfront(g: BuildingMesh, ax: number, az: number, ux: number, uz: numb
     }
     // stock put out in front, only where people still have room to walk past
     const m = P(s0 + sw / 2, 0.9);
+    // a chair for the shopkeeper and crates by the door
+    if (gap(m[0], m[1]) > 0.1) {
+      const v = h11(g.seed * 1.37 + i * 5.3), c = h11(v * 71.3), n = c < 0.4 ? 1 + Math.floor(c * 10) : 0; if (v < 0.45) for (let j = 0; j < (v < 0.12 ? 2 : 1); j++) F.put(FRONT.chair, W, s0 + sw * 0.74 + j * 0.72, floor + 0.05, 0.62, 1, 1, 1, h11(v * 31), (v * 9 + j) % 1 - 0.5);
+      for (let j = 0; j < n; j++) F.put(FRONT.crate, W, s0 + sw * (v < 0.45 ? 0.94 : 0.8), floor + 0.05 + j * 0.235, 0.6, 1, 1, 1, h11(c * 19 + j * 1.7), h11(c * 7 + j) * 0.2);
+    }
     if (r2 < 0.55 && gap(m[0], m[1]) > 0.1) {
       const keep = g.seed; g.seed = Math.floor(r3 * 256); let s = s0 + 0.25; const end = s0 + sw * (r2 < 0.3 ? 0.42 : 0.62);
       while (s < end) { const w = 0.5 + rnd() * 0.25, tall = rnd(); block(s, s + w, 0.36, 0.86, floor - 0.35, floor + (tall < 0.4 ? 0.62 : 0.34), B.Goods); s += w + 0.06; g.seed = (g.seed + 53) & 255 } g.seed = keep;
@@ -232,18 +238,22 @@ function shopfront(g: BuildingMesh, ax: number, az: number, ux: number, uz: numb
 }
 
 /** Procedural (not surveyed) architecture: balconies, sunshades, stair heads, tanks, solar heaters. */
-function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: Uint8Array, type: number, floor: number, h: number, roofY: number, rnd: () => number, main: boolean, gap: (x: number, z: number) => number, taken: number[]) {
+function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: Uint8Array, type: number, floor: number, h: number, roofY: number, rnd: () => number, main: boolean, gap: (x: number, z: number) => number, taken: number[], F: Fronts) {
   const seed = g.seed, storeys = Math.max(1, Math.floor(h / 3.15 + 0.5)), fhs = h / storeys, shops = main && type >= 1, home = type === B.House || type === B.Apartment, floors = Math.max(1, Math.round(h / 3.1)), fh = h / floors;
+  const wallOf = (k: number): Wall => { const q = k + 1 === b ? a : k + 1, ax = P[k * 2], az = P[k * 2 + 1], L = Math.hypot(P[q * 2] - ax, P[q * 2 + 1] - az) || 1; return { ax, az, ux: (P[q * 2] - ax) / L, uz: (P[q * 2 + 1] - az) / L, L, floor, h, type, seed, shop: main && !!(wall[k] & 2) } };
+  for (let k = a; k < b; k++) if (wall[k] & 1) F.wall(wallOf(k));
   if ((home || type === B.Commercial || type === B.Education) && h > 5) {
     for (let k = a; k < b; k++) {
       if (!(wall[k] & 1)) continue;
       const q = k + 1 === b ? a : k + 1, ax = P[k * 2], az = P[k * 2 + 1], dx = P[q * 2] - ax, dz = P[q * 2 + 1] - az, L = Math.hypot(dx, dz);
       if (L < 3.5) continue;
-      const ux = dx / L, uz = dz / L, nx = uz, nz = -ux;
+      const ux = dx / L, uz = dz / L, nx = uz, nz = -ux, W = wallOf(k);
       const slab = (s0: number, s1: number, d: number, y0: number, y1: number, t: number, bottom = true) => {
         g.type = t; const m = (s0 + s1) / 2;
         g.box(ax + ux * m + (nx * d) / 2, az + uz * m + (nz * d) / 2, ux, uz, (s1 - s0) / 2, d / 2, y0, y1, floor, bottom);
       };
+      // plain boxes for the Blender film; the app hangs a model there
+      const unit = (s: number, y: number) => { const u = F.boxes; u.seed = seed; u.bld = g.bld; u.hdm = g.hdm; for (const [a0, a1, d, y0, y1, t] of [[-0.42, 0.42, 0.34, 0, 0.58, B.TankWhite], [-0.27, 0.17, 0.36, 0.07, 0.5, B.Railing]]) { const m = s + (a0 + a1) / 2; u.type = t; u.box(ax + ux * m + (nx * d) / 2, az + uz * m + (nz * d) / 2, ux, uz, (a1 - a0) / 2, d / 2, y + y0, y + y1, floor, true) } };
       // shops below and homes above is the usual pattern on these streets, so low commercial blocks get balconies too
       const flats = type === B.Commercial && h < 14 && floors > 1 && seed % 5 < 3 && L < 30;
       const side = rnd() > 0.5, bal = (home || flats) && L > 5, w = Math.min(L * 0.55, 6);
@@ -254,14 +264,15 @@ function details(g: BuildingMesh, P: Float32Array, a: number, b: number, wall: U
           slab(s0, s0 + w, d, y - 0.14, y, B.Trim);
           g.type = seed % 3 ? B.Trim : B.Railing;
           const rail = (p: number, o: number, hu: number, along: boolean) => g.box(ax + ux * p + nx * o, az + uz * p + nz * o, along ? ux : nx, along ? uz : nz, hu, 0.05, y, y + 0.95, floor);
+          for (let i = 0; i < 4; i++) { const v = h11(seed * 3.1 + f * 7.7 + i * 1.9 + k); if (v < 0.22) F.put(i & 1 ? FRONT.plant2 : FRONT.plant, W, s0 + 0.5 + ((w - 1) * (i + v * 2)) / 4, g.type === B.Railing ? y : y + 0.95, d - (g.type === B.Railing ? 0.32 : 0.05), 0.55 + v * 1.4, 0.55 + v * 1.4, 0.55 + v * 1.4, v * 4.5, v * 20) }
           rail(s0 + w / 2, d - 0.05, w / 2, true); rail(s0 + 0.05, d / 2, d / 2, false); rail(s0 + w - 0.05, d / 2, d / 2, false);
           const r0 = side ? s0 + w + 0.2 : 0.3, r1 = side ? L - 0.3 : s0 - 0.2;
           if (clear && r1 - r0 > 1) slab(r0, r1, 0.45, y - 0.75, y - 0.67, B.Trim);
         } else if (clear && floors < 9) slab(0.3, L - 0.3, 0.45, y - 0.75, y - 0.67, B.Trim);
       }
       // outdoor units of air conditioners, and signs of offices, clinics and tuition centres on the upper floors
-      for (let f = 1; f < Math.min(floors, 6); f++) if (rnd() < (home ? 0.18 : 0.5)) { const s = 0.8 + rnd() * (L - 1.6), y = floor + f * fh + 0.12; slab(s - 0.42, s + 0.42, 0.34, y, y + 0.58, B.TankWhite); slab(s - 0.27, s + 0.17, 0.36, y + 0.07, y + 0.5, B.Railing) }
-      if (shops && wall[k] & 2 && L >= 2.4) shopfront(g, ax, az, ux, uz, nx, nz, L, floor, fhs, floors, type, rnd, gap);
+      for (let f = 1; f < Math.min(floors, 6); f++) if (rnd() < (home ? 0.18 : 0.5)) { const s = 0.8 + rnd() * (L - 1.6), y = floor + f * fh + 0.12; unit(s, y); const v = h11(s * 17.3 + f * 3.1); F.units.push(k, f, s); F.put(v < 0.6 ? FRONT.ac : FRONT.acold, W, s, y - 0.01, 0, 1.1, 1, 1, 1) }
+      if (shops && wall[k] & 2 && L >= 2.4) shopfront(g, ax, az, ux, uz, nx, nz, L, floor, fhs, floors, type, rnd, gap, F, W);
     }
   }
   if (type === B.Industrial || type === B.Temple || type === B.Mosque || type === B.Station) return;
@@ -541,7 +552,7 @@ self.onmessage = async (ev: MessageEvent<WorkerInit | WorkerJob>) => {
         ...ground(A, m.cx, m.cz, `${m.cx}_${m.cz}`), buildings: b.mesh, trees: { pos: c('tPos'), h: c('tH'), kind: c('tKind') }, lamps: c('lamp'), props: props(A, m.cx, m.cz),
         meta: { base: b.base, centre: b.centre, type: c('bType'), h: c('bH'), hs: c('bHs'), lev: c('bLev'), src: c('bSrc'), osm: c('bOsm'), name: c('bName'), lm: c('bLm'), ring: c('bRing'), ringV: c('bRingV'), pos: c('bPos') },
       };
-    } else { const b = buildings(A, m.cx, m.cz, true); result = { buildings: b.mesh, extra: b.extra, kerbs: kerbs(A, m.cx, m.cz), wires: wires(A, m.cx, m.cz) } }
+    } else { const b = buildings(A, m.cx, m.cz, true); result = { buildings: b.mesh, extra: b.extra, fronts: b.fronts, units: b.units, kerbs: kerbs(A, m.cx, m.cz), wires: wires(A, m.cx, m.cz) } }
     const tr = new Set<ArrayBuffer>(); collect(result, tr);
     self.postMessage({ id: m.id, result }, [...tr]);
   } catch (e) {
@@ -554,4 +565,4 @@ export type ChunkResult = {
   trees: { pos: Int16Array; h: Uint8Array; kind: Uint8Array }; lamps: Float32Array; props: Float32Array;
   meta: { base: Float32Array; centre: Float32Array; type: Uint8Array; h: Uint16Array; hs: Uint8Array; lev: Uint8Array; src: Uint8Array; osm: Float64Array; name: Uint32Array; lm: Uint8Array; ring: Uint32Array; ringV: Uint32Array; pos: Int16Array };
 };
-export type DetailResult = { buildings: import('./meshBuilder').BuiltMesh; extra: import('./meshBuilder').BuiltMesh & { cells: number[] }; wires: { poles: Float32Array; lines: Float32Array }; kerbs: import('./meshBuilder').BuiltMesh };
+export type DetailResult = { buildings: import('./meshBuilder').BuiltMesh; extra: import('./meshBuilder').BuiltMesh & { cells: number[] }; fronts: Float32Array; units: import('./meshBuilder').BuiltMesh; wires: { poles: Float32Array; lines: Float32Array }; kerbs: import('./meshBuilder').BuiltMesh };

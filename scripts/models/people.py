@@ -327,6 +327,15 @@ def split(P, N, A, f):
     return [np.concatenate(k) for k in o]
 def neckline(front, flank, back, ax): return lambda P: np.minimum(np.interp(abs(np.arctan2(P[..., 1], P[..., 0] - ax)) / math.pi, [0, .25, .5, .8, 1], [front, front * .93, flank, back, back]) - np.hypot(P[..., 0] - ax, P[..., 1]), (P[..., 2] - 1.31) * 4)
 
+def spread(a, t, steps=14):
+    """the hold of the arm on a garment fades over a few centimetres of cloth, so that a raised arm stretches the armpit instead of tearing it"""
+    e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1), axis=0); n = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1); a = a.astype(float)
+    for _ in range(steps): m = np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a)); a = (a + m / n) / 2
+    return a
+def share(T, a, p):
+    """value at p between the three corners of a triangle"""
+    k = np.linalg.lstsq(np.vstack([T.T, [1e-1] * 3]), np.append(np.array(p), 1e-1), rcond=None)[0]; k = np.clip(k, 0, None); return float(k @ a / max(k.sum(), 1e-9))
+
 def pack(M, kind, folder):
     w = 1 if kind in (1, 3) else 0; Z = np.load(os.path.join(folder, f'kind{kind}.npz')); R = Wardrobe(M, w); c1 = R.made[1]; mat, tri = R.mat0, R.tri0; z = c1[tri][:, :, 2].mean(1); y = abs(c1[tri][:, :, 1].mean(1)); parts = []
     def own(name, keep): u, t = piece(np.arange(len(c1)), tri, keep); parts.append((name, c1[u], t, R.arm[u]))
@@ -338,6 +347,7 @@ def pack(M, kind, folder):
     for n in ('shirt', 'collar', 'trousers', 'shorts', 'kurta', 'blouse', 'saree', 'pallu', 'dupatta', 'lungi'):
         if n + '_c' not in Z: continue
         c, t = Z[n + '_c'], Z[n + '_t']; a = Z[n + '_aw'] if n + '_aw' in Z else np.zeros(len(c))
+        if n + '_aw' in Z: a = spread(a, t)
         if n == 'trousers': t = t[c[t][:, :, 2].min(1) < (.62 if kind == 3 else .93)]   # not where a shirt or kurta hides them
         parts.append((n, c, t, a))
     if kind == 4: c, t = belt(Z['shirt_c'], Z['shorts_c']); parts.append(('belt', c, t, np.zeros(len(c)))); parts = [(n, c, t[c[t][:, :, 2].mean(1) > .940] if n == 'shirt' else t[c[t][:, :, 2].mean(1) < .950] if n == 'shorts' else t, a) for n, c, t, a in parts]
@@ -350,7 +360,9 @@ def pack(M, kind, folder):
             if f and not level:   # necklines cut in the full cloth, and kept when it is thinned
                 T3 = split(c[t], full, aw[t][..., None], f); T3 = split(*T3, low) if n == 'blouse' else T3; m = T3[0].mean(1); mi = ((f(m) > 0) | ((low(m) > 0) & (T3[2].mean((1, 2)) < .3) if n == 'blouse' else False)).astype(int); ct, ix = np.unique(np.round(T3[0].reshape(-1, 3), 5), axis=0, return_inverse=True); tt = ix.reshape(-1, 3); ok = (tt[:, 0] != tt[:, 1]) & (tt[:, 1] != tt[:, 2]) & (tt[:, 0] != tt[:, 2]); tt, mi = tt[ok], mi[ok]
             c2, t2, mi = thin(ct, tt, mi, KEEP[n][level]); N = normals(c2, t2, c, t, full); flat = tree(c, t); A = np.empty(len(c2))
-            for i, p in enumerate(c2): h = flat.find_nearest(Vector(p)); A[i] = aw[t[h[2]]] @ np.array([1 / 3] * 3) if h[2] is not None else 0
+            vn = np.zeros((len(c2), 3)); np.add.at(vn, t2.ravel(), N.reshape(-1, 3)); vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-9)
+            for i, p in enumerate(c2):   # sleeve and side touch at the armpit: take the layer that faces the same way
+                near = flat.find_nearest_range(Vector(p), .02); h = min(near, key=lambda q: q[3] + .02 * (1 - q[1].dot(Vector(vn[i])))) if near else flat.find_nearest(Vector(p)); A[i] = share(c[t[h[2]]], aw[t[h[2]]], h[0]) if h[2] is not None else 0
             P, A = c2[t2], A[t2][..., None]; col = np.full(len(P), C[PAINT[n]])
             if kind == 4 and n in ('shirt', 'collar'): col[:] = C['Uniform']
             if f and level: P, N, A = split(P, N, A, f); m = P.mean(1); mi = ((f(m) > 0) | ((low(m) > 0) & (A.mean((1, 2)) < .3) if n == 'blouse' else False)).astype(int)

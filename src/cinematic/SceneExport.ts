@@ -82,7 +82,7 @@ export async function exportScene(film: Film, i: number, put: Put, o: { fps?: nu
   const S = new Pack(), chunks = [...used.values()], reg = (m: THREE.Material) => { const d = material(m, textures); mats[d.key] = d; return d.key };
   merge(S, 'ground', chunks.map((c) => c.data.ground as never), ['position', 'aMat']);
   merge(S, 'kerb', [...detail.values()].filter((d) => d.kerbs.index.length).map((d) => d.kerbs as never), ['position', 'aMat']);
-  merge(S, 'building', chunks.map((c) => (detail.get(c.key)?.buildings ?? c.data.buildings) as never), ['position', 'aUv', 'aData', 'aInfo']);
+  merge(S, 'building', [...chunks.map((c) => detail.get(c.key)?.buildings ?? c.data.buildings), ...[...detail.values()].map((d) => d.units).filter((u) => u.index.length)] as never[], ['position', 'aUv', 'aData', 'aInfo']);
   merge(S, 'marks', chunks.filter((c) => c.data.marks.index.length).map((c) => c.data.marks as never), ['position', 'aR', 'aK']);
   engine.scene.traverse((q) => { const m = q as THREE.Mesh, k = (m.material as THREE.Material)?.userData?.patch?.key; if (!m.isMesh || !k) return; if (k === 'terrain') { S.add('terrain/position', m.geometry.attributes.position.array as Float32Array); S.add('terrain/index', m.geometry.index!.array as Uint32Array) } if (['ground', 'building', 'marks', 'terrain'].includes(k)) reg(m.material as THREE.Material) });
   // landmarks, already in world space once their matrix is applied

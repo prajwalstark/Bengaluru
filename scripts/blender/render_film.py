@@ -138,7 +138,7 @@ class Mat:
         alpha, normal = num(1), None
         if patch:
             e = {k: num(v) for k, v in UNIFORMS.items() if not isinstance(v, (list, tuple))}
-            e.update(uSatRect=V(4, [float(x) for x in UNIFORMS["uSatRect"]]), uDrape=num(0), uReflOn=num(0), uDist=V(1, [dist]), uPick=V(2, [-1.0, -1.0]), uUid=num(0),
+            e.update(uSatRect=V(4, [float(x) for x in UNIFORMS["uSatRect"]]), uDrape=num(0), uReflOn=num(0), uFronts=num(0), uDist=V(1, [dist]), uPick=V(2, [-1.0, -1.0]), uUid=num(0),
                      uTime=V(1, [self.scene("uTime")]), vW=V(3, [xyz.outputs[0], xyz.outputs[2], N.s("*", xyz.outputs[1], -1.0)]), **out)
             if "vWN" in patch["fragHead"] and "vWN" not in {**(env or {}), **(attrs or {})}:
                 nz = N.new("ShaderNodeSeparateXYZ")

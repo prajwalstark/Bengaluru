@@ -1,3 +1,4 @@
+import { frontLayer } from '../world/Fronts';
 import { copyPose, rig } from '../controllers/CameraController';
 import { type Quality, useWorld } from '../state/worldStore';
 import { clock, engine, stepSystems } from '../world/engine';
@@ -40,7 +41,7 @@ export class FilmStage {
     const W = useWorld.getState(), gl = engine.renderer, el = gl.domElement; this.old = { quality: W.quality, adaptive: W.adaptive, time: W.time, weather: W.weather, traffic: W.traffic, pr: gl.getPixelRatio(), w: el.clientWidth, h: el.clientHeight, aspect: engine.camera.aspect };
     this.canvas.width = w; this.canvas.height = h; this.ctx = this.canvas.getContext('2d', { alpha: false, willReadFrequently: readback })!; clock.fixed = true; engine.filming = true; W.set({ quality, adaptive: false });
   }
-  async open() { await loadTitleFonts(); await nap(150); const gl = engine.renderer; gl.setPixelRatio(1); gl.setSize(this.w, this.h, false); engine.camera.aspect = this.w / this.h; engine.camera.updateProjectionMatrix() }
+  async open() { await Promise.all([loadTitleFonts(), frontLayer().load()]); await nap(150); const gl = engine.renderer; gl.setPixelRatio(1); gl.setSize(this.w, this.h, false); engine.camera.aspect = this.w / this.h; engine.camera.updateProjectionMatrix() }
   private pose(t: number) { drone.apply(this.film, t); copyPose(rig.pose, drone.pose); rig.apply() }
   private async load() { for (let k = 0; k < 2400; k++) { if (cancelled) throw new Error('cancelled'); engine.streaming.update(engine.camera.position, k, true); if (engine.streaming.idle) return; await nap(25) } throw new Error('the city did not finish loading') }
   /** draw the frame for time t, titles included, into `canvas` */

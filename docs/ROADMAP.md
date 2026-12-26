@@ -70,6 +70,10 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [x] Riders, drivers and passengers are the same figures as on the pavement, seated. The driver sits on the right, and bus doors are now on the kerb side
 - [x] Orion Mall, World Trade Center, ISKCON and GT World Mall remodelled inside and out. The temple stairs lead up to the shrine door, and both malls have floors of shops you can walk through
 - [x] Streets: power poles with sagging wires, upper-floor boards, hoardings, drain pipes, and on the roofs dishes, pipes, washing lines, sheds and phone masts. Low leaves these out
+- [x] Cars made in Blender from an open model: hatchback, saloon and SUV with real panel shapes, cabin and lamps
+- [x] People made in Blender from an open model: sculpted faces and hands, clothes that fall by the cloth solver. 0.9 MB
+- [x] Street walls with modelled window frames, grilles, doors, shutters, air conditioners, balcony plants, chairs and crates near the viewer (40 m on Medium, 75 on High, 130 on Ultra; Low keeps the painted ones). 0.6 MB
+- [x] Autos, two-wheelers, buses and vans with soft shade worked out in Blender
 - [ ] The new surfaces, trees, people, vehicles and landmarks in the Blender render, which keeps the earlier ones
 
 ## Not verified yet

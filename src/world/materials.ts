@@ -7,6 +7,7 @@ export const U = {
   uTime: { value: 0 },
   uNight: { value: 0 }, // 0 day .. 1 night, drives windows, signs and lamps
   uWet: { value: 0 }, // surface wetness
+  uFronts: { value: 0 }, // modelled window frames and doors stand on the street walls within this many metres
   uRain: { value: 0 }, // ripple strength while it rains
   uSat: { value: null as THREE.Texture | null },
   uSatRect: { value: new THREE.Vector4() }, // x0, z0, 1/width, 1/depth
@@ -43,7 +44,7 @@ export function initMaterials(satUrl: string, rect: [number, number, number, num
 }
 
 const COMMON = /* glsl */ `
-uniform float uTime, uNight, uWet, uRain, uReflOn, uDrape;
+uniform float uTime, uNight, uWet, uRain, uReflOn, uDrape, uFronts;
 uniform sampler2D uSat, uNoise, uRefl, uShop;
 uniform vec4 uSatRect; uniform vec2 uReflSize;
 float h11(float p){ p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -303,7 +304,7 @@ export const buildingMaterial = (uid: number) =>
           c = mix(tint, paint * .5, max(mu * .5 * fade, sp * .8)); bRough = mix(.08, .5, sp); bMetal = .55 * (1. - sp);
           bGlow = lamp * lit * (1. - sp) * .55;
         } else {
-          float ww = type == 3. ? .34 : type == 5. ? .36 : .27 + .09 * h11(seed * 4.), y0 = type == 3. ? fh * .55 : .95, y1 = type == 3. ? fh * .85 : fh - .62;
+          float ww = type == 3. ? .34 : type == 5. ? .36 : .27 + .09 * h11(seed * 4.), y0 = type == 3. ? fh * .55 : .95, y1 = type == 3. ? fh * .85 : fh - .77;
           float ground = 1. - step(fh, v), win = bar(fx, wb * (.5 - ww), wb * (.5 + ww), aw) * bar(fy, y0, y1, av);
           win *= party * step(.4, v) * step(.75, top) * step(1.6, wb) * step(2.2, fh);
           win *= type == 4. ? 0. : 1.;
@@ -311,13 +312,16 @@ export const buildingMaterial = (uid: number) =>
           // one ground-floor bay is the front door
           float door = street * ground * (1. - shop) * step(bi, .5) * (type < 2. ? 1. : 0.);
           float dmask = bar(fx, wb * .5 - .5, wb * .5 + .5, aw) * bar(v, 0., 2.15, av) * door; win *= 1. - door;
-          float frame = win - bar(fx, wb * (.5 - ww) + .07, wb * (.5 + ww) - .07, aw) * bar(fy, y0 + .07, y1 - .07, av) * win;
-          float grill = (type < 1.5 ? 1. : 0.) * smoothstep(.62, .8, abs(fract(fx * 5.) - .5) * 2.) * (1. - smoothstep(14., 40., dist));
+          // the glass sits 13 cm back in the wall: move the picture against the view and show the sides of the opening
+          vec3 vd = normalize(vW - cameraPosition); float dn = max(-dot(vd, vWN), .12), du = vWN.x * vd.z - vWN.z * vd.x, deep = .13 * (1. - smoothstep(45., 110., dist)) / dn, wx = fx + clamp(du, -1., 1.) * deep, wy = fy + vd.y * deep;
+          float lip = win * (1. - bar(wx, wb * (.5 - ww), wb * (.5 + ww), aw) * bar(wy, y0, y1, av)), real = street * step(dist, uFronts - 7.);
+          float frame = (win - bar(wx, wb * (.5 - ww) + .07, wb * (.5 + ww) - .07, aw) * bar(wy, y0 + .07, y1 - .07, av) * win) * (1. - real);
+          float grill = (type < 1.5 ? 1. - real : 0.) * smoothstep(.62, .8, abs(fract(fx * 5.) - .5) * 2.) * (1. - smoothstep(14., 40., dist));
           // two or three sashes, and a curtain or blind drawn part of the way across in about half of the windows
-          float sx = (fx - wb * (.5 - ww)) / max(wb * ww * 2., .1), ns = wb * ww * 2. > 1.5 ? 3. : 2., mul = smoothstep(.045 + aw, .02, abs(fract(sx * ns + .5) - .5) * wb * ww * 2. / ns) * step(.12, sx) * step(sx, .88) * (1. - smoothstep(40., 110., dist)); frame = max(frame, mul * win);
+          float sx = (wx - wb * (.5 - ww)) / max(wb * ww * 2., .1), ns = wb * ww * 2. > 1.5 ? 3. : 2., mul = smoothstep(.045 + aw, .02, abs(fract(sx * ns + .5) - .5) * wb * ww * 2. / ns) * step(.12, sx) * step(sx, .88) * (1. - smoothstep(40., 110., dist)); frame = max(frame, mul * win * (1. - real));
           float cur = step(.5, h11(r * 53.)) * step(h11(r * 17.) < .5 ? sx : 1. - sx, .25 + .45 * h11(r * 29.)); vec3 cloth = mix(vec3(.36, .33, .28), wallPaint(floor(r * 97.)) * .8, step(.5, h11(r * 71.))) * (.72 + .28 * sin(sx * 70.) * (1. - smoothstep(8., 30., dist)));
           vec3 wc = mix(mix(glass, cloth * .42, cur), vec3(.42, .40, .37), max(frame * .8, grill * .35));
-          c = mix(c, wc, win); bRough = mix(bRough, .12, win * (1. - frame)); bGlow = lamp * lit * win * (1. - frame) * (.5 + .35 * h11(r * 5.));
+          wc = mix(wc, paint * (wy > y1 ? .30 : wy < y0 ? .72 : .5), lip); c = mix(c, wc, win); bRough = mix(bRough, .12, win * (1. - frame) * (1. - lip)); bGlow = lamp * lit * win * (1. - frame) * (1. - lip) * (.5 + .35 * h11(r * 5.));
           c = mix(c, mix(vec3(.16, .07, .03), vec3(.22, .20, .17), h11(seed * 6.)), dmask);
           float band = (1. - smoothstep(.10, .16, abs(fy - .06))) * step(.5, fi) * (1. - smoothstep(60., 220., dist)); c = mix(c, c * .72, band * .6);
           if (shop > .5) {

@@ -21,12 +21,15 @@ function shape(buf: ArrayBuffer, at: number, s: Shape) {
 }
 
 /** start of a file written by the model scripts: length of the table, the table, then the arrays */
-async function open<T>(url: string) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const buf = await r.arrayBuffer(), len = new DataView(buf).getUint32(0, true); return { buf, at: 4 + len, head: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as T } }
+export async function open<T>(url: string) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const buf = await r.arrayBuffer(), len = new DataView(buf).getUint32(0, true); return { buf, at: 4 + len, head: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as T } }
 
 /** Puts the cars made in Blender in place of the ones drawn in code, which stay if the file cannot be read. Runs before anything is built from them. */
 export async function loadVehicles() {
   const { buf, at, head } = await open<Record<string, Entry>>('/data/vehicles.bin');
   ORDER.forEach((name, t) => { const e = head[name]; if (!e) return; VEH_FINE[t] = { solid: shape(buf, at, e.solid0), glass: shape(buf, at, e.glass0) }; VEH_NEAR[t] = shape(buf, at, e.solid1); SEATS[t] = e.seats });
+  // the auto, two-wheelers, bus and van are drawn in code and only take their contact shade from Blender
+  const S = await open<{ kind: number; level: number; points: number; at: number }[]>('/data/shade.bin');
+  for (const e of S.head) { const g = e.level ? VEH_NEAR[e.kind] : VEH_FINE[e.kind].solid; if (g.attributes.position.count === e.points) g.setAttribute('aOcc', new THREE.BufferAttribute(new Uint8Array(S.buf, S.at + e.at, e.points), 1, true)); else console.warn(`shade.bin does not fit vehicle ${e.kind}`) }
 }
 
 /** Bodies and clothes from scripts/models/people.py, by kind, near and mid. If the file cannot be read, the simpler figures drawn in code walk the streets. */

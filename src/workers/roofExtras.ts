@@ -1,7 +1,7 @@
 import { B } from '../world/materialsIds';
 import type { BuildingMesh } from './meshBuilder';
 
-export interface House { P: Float32Array; a: number; b: number; wall: Uint8Array; type: number; floor: number; h: number; roofY: number; main: boolean; area: number }
+export interface House { P: Float32Array; a: number; b: number; wall: Uint8Array; type: number; floor: number; h: number; roofY: number; main: boolean; area: number; units: number[] }
 
 /**
  * The untidy layer of a Bengaluru building, by rule and not surveyed: larger boards on the upper floors, drain pipes, dishes,
@@ -27,7 +27,7 @@ export function roofExtras(g: BuildingMesh, o: House, taken: number[], rnd: () =
     // boards of offices, clinics and tuition centres on the floors above the shops
     for (let f = 1; f < Math.min(storeys, 5); f++) {
       if (type === B.Commercial && h > 14 && f > 2) break; let s = 0.35 + rnd() * 1.2;
-      while (s < L - 2.6) { const w = Math.min(L - s - 0.3, 2.6 + rnd() * 2.6), t = w * (0.25 + rnd() * 0.05); if (rnd() < (f === 1 ? 0.62 : 0.4)) { const y0 = floor + f * fh - 0.1 + rnd() * 0.25, y1 = y0 + t, m = at(s + w / 2, 0.09), p = at(s, 0.185), q2 = at(s + w, 0.185); g.type = B.Metal; g.box(m[0], m[1], ux, uz, w / 2 + 0.03, 0.09, y0 - 0.03, y1 + 0.03, y0, true); seedOf(B.Board, () => quad([[p[0], y0, p[1]], [p[0], y1, p[1]], [q2[0], y1, q2[1]], [q2[0], y0, q2[1]]], [nx, 0, nz], [[0.02, 0.01], [0.02, 0.94], [3.18, 0.94], [3.18, 0.01]], 3.2)) } s += w + 0.4 + rnd() * 2.5 }
+      while (s < L - 2.6) { const w = Math.min(L - s - 0.3, 2.6 + rnd() * 2.6), t = w * (0.25 + rnd() * 0.05); if (rnd() < (f === 1 ? 0.62 : 0.4) && !o.units.some((v, i) => i % 3 === 0 && v === k && o.units[i + 1] === f && o.units[i + 2] > s - 0.55 && o.units[i + 2] < s + w + 0.55)) { const y0 = floor + f * fh - 0.1 + rnd() * 0.25, y1 = y0 + t, m = at(s + w / 2, 0.09), p = at(s, 0.185), q2 = at(s + w, 0.185); g.type = B.Metal; g.box(m[0], m[1], ux, uz, w / 2 + 0.03, 0.09, y0 - 0.03, y1 + 0.03, y0, true); seedOf(B.Board, () => quad([[p[0], y0, p[1]], [p[0], y1, p[1]], [q2[0], y1, q2[1]], [q2[0], y0, q2[1]]], [nx, 0, nz], [[0.02, 0.01], [0.02, 0.94], [3.18, 0.94], [3.18, 0.01]], 3.2)) } s += w + 0.4 + rnd() * 2.5 }
     }
   }
   if (o.area < 28 || h > 26) return;
