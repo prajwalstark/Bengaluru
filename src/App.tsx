@@ -17,7 +17,7 @@ import { pressHandlers } from './controllers/input';
 import { setMode } from './controllers/modes';
 import { CityScene } from './world/CityScene';
 import { useWorld } from './state/worldStore';
-import { loadVehicles } from './world/agents/models';
+import { loadPeople, loadVehicles } from './world/agents/models';
 import { loadWorld } from './world/WorldData';
 const MapView = lazy(() => import('./components/Navigation/MapView'));
 
@@ -45,7 +45,7 @@ function Hint() {
 }
 export function App() {
   const [loaded, setLoaded] = useState(false), [error, setError] = useState(''), { ready, loadLabel, loadProgress, panel, mode, map2d, hideUi } = useWorld(), busy = useFilm((s) => s.exporting.state === 'running'), tour = mode === 'drone', playing = useGame((s) => !!(s.job || s.result)); useShortcuts();
-  useEffect(() => { void document.fonts?.load('500 16px "Anek Latin Variable"'); Promise.all([loadWorld((l, f) => useWorld.getState().set({ loadLabel: l, loadProgress: f })), loadVehicles().catch((e) => console.warn('simple cars in use:', e))]).then(() => setLoaded(true), (e) => { console.error(e); setError('The city data did not load. Check your connection and reload the page.') }) }, []);
+  useEffect(() => { void document.fonts?.load('500 16px "Anek Latin Variable"'); Promise.all([loadWorld((l, f) => useWorld.getState().set({ loadLabel: l, loadProgress: f })), loadVehicles().catch((e) => console.warn('simple cars in use:', e)), loadPeople()]).then(() => setLoaded(true), (e) => { console.error(e); setError('The city data did not load. Check your connection and reload the page.') }) }, []);
   return (
     <>
       {loaded && <CityScene />}

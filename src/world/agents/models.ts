@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dressPeople, KINDS } from './people';
 import { SEATS, VEH_FINE, VEH_NEAR } from './vehicles';
 
 /** one shape in vehicles.bin: offsets of its arrays, written by scripts/models/cars.py */
@@ -19,9 +20,29 @@ function shape(buf: ArrayBuffer, at: number, s: Shape) {
   g.setIndex(new THREE.BufferAttribute(s.n < 65536 ? new Uint16Array(buf, at + s.ix, s.i) : new Uint32Array(buf, at + s.ix, s.i), 1)); return g;
 }
 
+/** start of a file written by the model scripts: length of the table, the table, then the arrays */
+async function open<T>(url: string) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const buf = await r.arrayBuffer(), len = new DataView(buf).getUint32(0, true); return { buf, at: 4 + len, head: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as T } }
+
 /** Puts the cars made in Blender in place of the ones drawn in code, which stay if the file cannot be read. Runs before anything is built from them. */
 export async function loadVehicles() {
-  const r = await fetch('/data/vehicles.bin'); if (!r.ok) throw new Error(`vehicles.bin: ${r.status}`);
-  const buf = await r.arrayBuffer(), len = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Record<string, Entry>;
-  ORDER.forEach((name, t) => { const e = head[name]; if (!e) return; VEH_FINE[t] = { solid: shape(buf, 4 + len, e.solid0), glass: shape(buf, 4 + len, e.glass0) }; VEH_NEAR[t] = shape(buf, 4 + len, e.solid1); SEATS[t] = e.seats });
+  const { buf, at, head } = await open<Record<string, Entry>>('/data/vehicles.bin');
+  ORDER.forEach((name, t) => { const e = head[name]; if (!e) return; VEH_FINE[t] = { solid: shape(buf, at, e.solid0), glass: shape(buf, at, e.glass0) }; VEH_NEAR[t] = shape(buf, at, e.solid1); SEATS[t] = e.seats });
+}
+
+/** Bodies and clothes from scripts/models/people.py, by kind, near and mid. If the file cannot be read, the simpler figures drawn in code walk the streets. */
+export async function loadPeople() {
+  let made: THREE.BufferGeometry[][] | null = null;
+  try {
+    const { buf, at, head } = await open<{ kind: number; level: number; points: number; corners: number; at: number }[]>('/data/people.bin'), up4 = (n: number) => Math.ceil(n / 4) * 4, out: THREE.BufferGeometry[][] = Array.from({ length: KINDS }, () => []);
+    for (const e of head) {
+      const n = e.points, start = at + e.at, P = new Int16Array(buf, start, n * 3), b = start + up4(n * 6), N = new Int8Array(buf, b, n * 3), J = new Uint8Array(buf, b + n * 3, n * 2), S = new Int8Array(buf, b + n * 5, n), O = new Uint8Array(buf, b + n * 6, n * 2), woman = e.kind === 1 || e.kind === 3 ? 2 : 0;
+      const p = new Float32Array(n * 3), m = new Float32Array(n * 3), l = new Float32Array(n * 4), o = new Float32Array(n);
+      // aLimb: colour group, joint with how little it moves behind the point, side, option (hair is taken off under a helmet)
+      for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { p[i * 3 + k] = P[i * 3 + k] / 12000; m[i * 3 + k] = N[i * 3 + k] / 127 } l.set([J[i * 2], J[i * 2 + 1] + O[i * 2] / 255, S[i], J[i * 2] === 3 ? 8 : 0], i * 4); o[i] = O[i * 2 + 1] / 255 + woman }
+      const g = new THREE.BufferGeometry(); for (const [k, a, q] of [['position', p, 3], ['normal', m, 3], ['aLimb', l, 4], ['aShade', o, 1]] as const) g.setAttribute(k, new THREE.BufferAttribute(a, q));
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(new Uint16Array(buf, b + up4(n * 8), e.corners)), 1)); out[e.kind][e.level] = g;
+    }
+    made = out;
+  } catch (e) { console.warn('simple people in use:', e) }
+  dressPeople(made);
 }
