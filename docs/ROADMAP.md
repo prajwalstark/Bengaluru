@@ -77,6 +77,7 @@ Each phase ends with a running app, a clean console, automated checks and a READ
 - [ ] The new surfaces, trees, people, vehicles and landmarks in the Blender render, which keeps the earlier ones
 
 ## Not verified yet
+- Speed of the Blender models on real graphics chips. Drawn in turn with the version before on the software renderer: High 5% slower, Medium 2%, Low 8%.
 - Speed of the new landmarks, wires and roof clutter on real graphics chips. Drawn in turn with the version before on the software renderer: High 8 to 10% slower, Medium about 6%, Low the same.
 - The road side of Orion Mall, which was not in the footage used for reference.
 - Speed of the new people and vehicles on real graphics chips. Drawn in turn with the version before on the software renderer: High 2% slower, Medium 2 to 3% faster, Low 6% slower.
