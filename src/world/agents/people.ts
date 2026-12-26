@@ -113,9 +113,19 @@ function roomy(g: THREE.BufferGeometry) {
   for (let i = 0; i < p.count; i++) { const o = a.getW(i); if (o === OPT.Cap || o === OPT.Helmet) p.setXYZ(i, p.getX(i) * 1.07, 1.6 + (p.getY(i) - 1.6) * 1.09, p.getZ(i) * 1.05 - 0.002); else if (o === OPT.Bag) p.setXYZ(i, p.getX(i) + Math.sign(p.getX(i)) * 0.012, p.getY(i), p.getZ(i) * 1.1) }
   return g;
 }
+/** bag straps lie on top of the modelled clothes: every stretch of strap is lifted along the cloth under it until all of it is clear */
+function strapped(g: THREE.BufferGeometry, cloth: THREE.BufferGeometry) {
+  const p = g.attributes.position, a = g.attributes.aLimb, lit = g.attributes.aShade, P = cloth.attributes.position, N = cloth.attributes.normal, L = cloth.attributes.aLimb, on: number[] = [], under: number[] = [];
+  for (let i = 0; i < p.count; i++) if (a.getX(i) === C.Bag && a.getY(i) === J.Body && lit.getX(i) % 2 === 1) on.push(i);
+  if (!on.length) return g; for (let i = 0; i < P.count; i++) if (P.getY(i) > 0.9 && P.getY(i) < 1.55 && Math.floor(L.getY(i)) !== J.Head && L.getX(i) !== C.Skin) under.push(i);
+  for (let pass = 0; pass < 3; pass++) {
+  const V = on.map((i) => { let q = 0, best = 9; for (const j of under) { const d = (P.getX(j) - p.getX(i)) ** 2 + (P.getY(j) - p.getY(i)) ** 2 + (P.getZ(j) - p.getZ(i)) ** 2; if (d < best) { best = d; q = j } } const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = [N.getX(q), N.getY(q), N.getZ(q)]; return { x, y, z, n, up: 0.009 - (x - P.getX(q)) * n[0] - (y - P.getY(q)) * n[1] - (z - P.getZ(q)) * n[2] } });
+  V.forEach((v, k) => { let up = 0; const n = [0, 0, 0]; for (const w of V) if ((w.x - v.x) ** 2 + (w.y - v.y) ** 2 + (w.z - v.z) ** 2 < 0.03 ** 2) { up = Math.max(up, w.up); for (let c = 0; c < 3; c++) n[c] += w.n[c] } const l = Math.min(up, 0.05) / (Math.hypot(n[0], n[1], n[2]) || 1); p.setXYZ(on[k], v.x + n[0] * l, v.y + n[1] * l, v.z + n[2] * l) });
+  } return g;
+}
 /** Puts the crowd together, once, before anything is drawn: bodies and clothes from Blender (by kind, near and mid) with sandals, bags, caps and helmets from here; without them, the figures drawn in code. */
 export function dressPeople(made: THREE.BufferGeometry[][] | null) {
-  [PEOPLE, PEOPLE_MID, PEOPLE_FAR].forEach((l, d) => { for (let k = 0; k < KINDS; k++) l[k] = made && d < 2 ? mergeGeometries([made[k][d], roomy(person(k, d as Detail, true))])! : person(k, d as Detail) });
+  [PEOPLE, PEOPLE_MID, PEOPLE_FAR].forEach((l, d) => { for (let k = 0; k < KINDS; k++) l[k] = made && d < 2 ? mergeGeometries([made[k][d], strapped(roomy(person(k, d as Detail, true)), made[k][d])])! : person(k, d as Detail) });
 }
 /** share of each kind on the street, summing to one */
 export const KIND_MIX = [0.42, 0.2, 0.1, 0.2, 0.08];
